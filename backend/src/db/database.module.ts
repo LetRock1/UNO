@@ -12,7 +12,9 @@ export const SEQUELIZE_TOKEN = 'SEQUELIZE';
     {
       provide: SEQUELIZE_TOKEN,
       useFactory: async () => {
-        const useSsl = process.env.NODE_ENV === 'production' || process.env.DB_SSL === 'true';
+        const useSsl =
+          process.env.DB_SSL === 'true' ||
+          (process.env.NODE_ENV === 'production' && process.env.DB_SSL !== 'false');
 
         const sequelize = new Sequelize(
           process.env.DB_NAME!,
