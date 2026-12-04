@@ -22,7 +22,7 @@ export class AuthController {
   ) {
     const { token, user } = await this.authService.register(body?.username, body?.password);
     res.cookie('access_token', token, COOKIE_OPTIONS);
-    return { user };
+    return { user, token };
   }
 
   @Post('login')
@@ -35,7 +35,7 @@ export class AuthController {
       body?.password,
     );
     res.cookie('access_token', token, COOKIE_OPTIONS);
-    return { user, activeRoom };
+    return { user, activeRoom, token };
   }
 
   @Post('logout')

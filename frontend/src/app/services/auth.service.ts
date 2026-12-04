@@ -37,6 +37,7 @@ export class AuthService {
         return res.user;
       })
       .catch(() => {
+        sessionStorage.removeItem('access_token');
         this.currentUser.set(null);
         this.activeRoom.set(null);
         this.initialized.set(true);
@@ -49,10 +50,16 @@ export class AuthService {
     return this.hydratePromise;
   }
 
-  async register(username: string, password: string): Promise<{ user: User }> {
+  async register(username: string, password: string): Promise<{ user: User; token?: string }> {
     const res = await firstValueFrom(
-      this.http.post<{ user: User }>(`${API_BASE}/auth/register`, { username, password }),
+      this.http.post<{ user: User; token?: string }>(`${API_BASE}/auth/register`, {
+        username,
+        password,
+      }),
     );
+    if (res.token) {
+      sessionStorage.setItem('access_token', res.token);
+    }
     this.currentUser.set(res.user);
     this.activeRoom.set(null);
     this.initialized.set(true);
@@ -60,10 +67,16 @@ export class AuthService {
     return res;
   }
 
-  async login(username: string, password: string): Promise<AuthResponse> {
+  async login(username: string, password: string): Promise<AuthResponse & { token?: string }> {
     const res = await firstValueFrom(
-      this.http.post<AuthResponse>(`${API_BASE}/auth/login`, { username, password }),
+      this.http.post<AuthResponse & { token?: string }>(`${API_BASE}/auth/login`, {
+        username,
+        password,
+      }),
     );
+    if (res.token) {
+      sessionStorage.setItem('access_token', res.token);
+    }
     this.currentUser.set(res.user);
     this.activeRoom.set(res.activeRoom);
     this.initialized.set(true);
@@ -77,6 +90,7 @@ export class AuthService {
     } catch {
       
     }
+    sessionStorage.removeItem('access_token');
     this.currentUser.set(null);
     this.activeRoom.set(null);
     this.socketService.disconnect();

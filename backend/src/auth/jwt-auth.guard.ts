@@ -7,7 +7,9 @@ export class JwtAuthGuard implements CanActivate {
 
   canActivate(context: ExecutionContext): boolean {
     const req = context.switchToHttp().getRequest();
-    const token = req.cookies?.access_token;
+    const authHeader = req.headers?.authorization as string | undefined;
+    const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : null;
+    const token = bearerToken || req.cookies?.access_token;
 
     if (!token) {
       throw new UnauthorizedException('Not authenticated');

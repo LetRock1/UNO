@@ -48,11 +48,12 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
   ) {}
 
   afterInit(server: Server): void {
-    // authenticate every socket handshake using the httponly jwt cookie
+    // Authenticate every Socket.IO handshake using token from auth payload or cookie
     server.use((socket, next) => {
       try {
+        const authToken = socket.handshake.auth?.token as string | undefined;
         const cookieHeader = socket.handshake.headers.cookie || '';
-        const token = parseCookie(cookieHeader, 'access_token');
+        const token = authToken || parseCookie(cookieHeader, 'access_token');
         if (!token) {
           return next(new Error('Unauthorized'));
         }

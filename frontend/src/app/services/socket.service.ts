@@ -29,6 +29,9 @@ export class SocketService {
       this.socket = io(environment.apiUrl, {
         withCredentials: true,
         autoConnect: false,
+        auth: (cb) => {
+          cb({ token: sessionStorage.getItem('access_token') });
+        },
       });
 
       
