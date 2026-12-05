@@ -88,8 +88,14 @@ export class UnoService {
     game.unoVulnerablePlayerIds = game.unoVulnerablePlayerIds.filter((id) => id !== playerId);
 
     if (currentPlayer.hand.length === 0) {
+      let affectedPlayerId: string | null = null;
+      if (card.value === CardValue.DRAW_TWO) {
+        affectedPlayerId = this.giveCardsToNextPlayer(game, 2);
+      } else if (card.value === CardValue.WILD_DRAW_FOUR) {
+        affectedPlayerId = this.giveCardsToNextPlayer(game, 4);
+      }
       game.winnerId = playerId;
-      return { game, playedCard: card, affectedPlayerId: null };
+      return { game, playedCard: card, affectedPlayerId };
     }
 
     if (currentPlayer.hand.length === 1) {
