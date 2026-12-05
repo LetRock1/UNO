@@ -280,27 +280,11 @@ export class GameBoardComponent implements OnInit, OnDestroy {
     if (gs.drawnPlayableCardId) {
       return card.id === gs.drawnPlayableCardId;
     }
-    if (card.value === 'WILD_DRAW_FOUR') {
-      return !gs.myHand.some((c) => c.color === gs.activeColor);
-    }
     return (
       card.color === 'WILD' ||
       card.color === gs.activeColor ||
       card.value === gs.topDiscard.value
     );
-  }
-
-  getCardHint(card: Card): string {
-    const gs = this.gameState();
-    if (!gs || !this.isMyTurn()) return '';
-    if (
-      card.value === 'WILD_DRAW_FOUR' &&
-      !gs.drawnPlayableCardId &&
-      gs.myHand.some((c) => c.color === gs.activeColor)
-    ) {
-      return `Playable only when you have no ${gs.activeColor} cards`;
-    }
-    return '';
   }
 
   onCardClick(card: Card): void {

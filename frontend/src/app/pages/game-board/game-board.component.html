@@ -205,7 +205,6 @@
                 [class.new-card]="isNewCard(card.id)"
                 [class.dealing]="dealingCards()"
                 [style.--deal-idx]="$index"
-                [title]="getCardHint(card)"
                 [disabled]="!isCardPlayable(card)"
                 (click)="onCardClick(card)"
               >
