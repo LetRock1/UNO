@@ -28,6 +28,7 @@ export class UnoService {
       currentPlayerIndex: 0,
       direction: 1,
       activeColor: startCard.color,
+      drawnPlayableCardId: null,
       unoVulnerablePlayerIds: [],
       winnerId: null,
     };
@@ -57,6 +58,10 @@ export class UnoService {
       throw new Error('Not your turn');
     }
 
+    if (game.drawnPlayableCardId && game.drawnPlayableCardId !== cardId) {
+      throw new Error('You can only play the drawn card or pass');
+    }
+
     const cardIndex = currentPlayer.hand.findIndex((c) => c.id === cardId);
     if (cardIndex === -1) {
       throw new Error('Card not in hand');
@@ -79,6 +84,7 @@ export class UnoService {
     currentPlayer.hand.splice(cardIndex, 1);
     game.discardPile.push(card);
     game.activeColor = card.color === CardColor.WILD ? chosenColor! : card.color;
+    game.drawnPlayableCardId = null;
     game.unoVulnerablePlayerIds = game.unoVulnerablePlayerIds.filter((id) => id !== playerId);
 
     if (currentPlayer.hand.length === 0) {
@@ -117,7 +123,10 @@ export class UnoService {
     return { game, playedCard: card, affectedPlayerId };
   }
 
-  drawCard(roomCode: string, playerId: string): { game: GameState; drawnCard: Card | null } {
+  drawCard(
+    roomCode: string,
+    playerId: string,
+  ): { game: GameState; drawnCard: Card | null; canPlayDrawn: boolean } {
     const game = this.requireActiveGame(roomCode);
     const currentPlayer = game.players[game.currentPlayerIndex];
 
@@ -125,15 +134,42 @@ export class UnoService {
       throw new Error('Not your turn');
     }
 
+    if (game.drawnPlayableCardId) {
+      throw new Error('Already drew a card; play it or pass');
+    }
+
     game.unoVulnerablePlayerIds = game.unoVulnerablePlayerIds.filter((id) => id !== playerId);
 
     const drawnCard = this.drawFromPile(game);
+    const topDiscard = game.discardPile[game.discardPile.length - 1];
+
     if (drawnCard) {
       currentPlayer.hand.push(drawnCard);
+      if (topDiscard && this.isPlayable(drawnCard, topDiscard, game.activeColor)) {
+        game.drawnPlayableCardId = drawnCard.id;
+        return { game, drawnCard, canPlayDrawn: true };
+      }
     }
 
     this.advanceTurn(game, 1);
-    return { game, drawnCard };
+    return { game, drawnCard, canPlayDrawn: false };
+  }
+
+  passTurn(roomCode: string, playerId: string): GameState {
+    const game = this.requireActiveGame(roomCode);
+    const currentPlayer = game.players[game.currentPlayerIndex];
+
+    if (currentPlayer.id !== playerId) {
+      throw new Error('Not your turn');
+    }
+
+    if (!game.drawnPlayableCardId) {
+      throw new Error('Must draw a card before passing');
+    }
+
+    game.drawnPlayableCardId = null;
+    this.advanceTurn(game, 1);
+    return game;
   }
 
   declareUno(roomCode: string, playerId: string): GameState {
@@ -195,6 +231,9 @@ export class UnoService {
     }
 
     game.unoVulnerablePlayerIds = game.unoVulnerablePlayerIds.filter((id) => id !== playerId);
+    if (index === game.currentPlayerIndex) {
+      game.drawnPlayableCardId = null;
+    }
 
     if (game.players.length === 0) {
       game.currentPlayerIndex = 0;

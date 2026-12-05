@@ -146,6 +146,11 @@ export class SocketService {
     this.socket?.emit('game:draw-card', { roomCode: roomCode.toUpperCase() });
   }
 
+  passTurn(roomCode: string): void {
+    this.lastError.set(null);
+    this.socket?.emit('game:pass-turn', { roomCode: roomCode.toUpperCase() });
+  }
+
   declareUno(roomCode: string): void {
     this.lastError.set(null);
     this.socket?.emit('game:declare-uno', { roomCode: roomCode.toUpperCase() });

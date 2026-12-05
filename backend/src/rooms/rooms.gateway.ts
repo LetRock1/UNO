@@ -410,7 +410,7 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
     }
 
     try {
-      const { drawnCard } = this.unoService.drawCard(room.roomCode, user.id);
+      const { drawnCard, canPlayDrawn } = this.unoService.drawCard(room.roomCode, user.id);
       const seat = room.seats.get(user.id);
       if (seat?.turnAutoPassTimer) {
         clearTimeout(seat.turnAutoPassTimer);
@@ -427,11 +427,50 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
         targetUsername: user.username,
         drawCount: drawnCard ? 1 : 0,
       };
-      room.lastEvent = `${user.username} drew a card.`;
+      room.lastEvent = canPlayDrawn
+        ? `${user.username} drew a card (may play or pass).`
+        : `${user.username} drew a card.`;
       this.scheduleTurnAutoPassIfDisconnected(room);
       this.emitGameStateToRoom(room);
     } catch (err: any) {
       client.emit('error', { code: 'INVALID_MOVE', message: err?.message || 'Cannot draw card' });
+    }
+  }
+
+  @SubscribeMessage('game:pass-turn')
+  handlePassTurn(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() payload: { roomCode: string },
+  ): void {
+    const user = client.data.user as SocketUser;
+    const room = this.roomService.getRoom(payload?.roomCode || '');
+    if (!room || room.status !== 'active') {
+      client.emit('error', { code: 'GAME_ERROR', message: 'Active game not found' });
+      return;
+    }
+
+    try {
+      this.unoService.passTurn(room.roomCode, user.id);
+      const seat = room.seats.get(user.id);
+      if (seat?.turnAutoPassTimer) {
+        clearTimeout(seat.turnAutoPassTimer);
+        seat.turnAutoPassTimer = null;
+      }
+
+      room.actionSeq += 1;
+      room.lastAction = {
+        seq: room.actionSeq,
+        type: 'PASS',
+        actorUserId: user.id,
+        actorUsername: user.username,
+        targetUserId: null,
+        targetUsername: null,
+      };
+      room.lastEvent = `${user.username} passed their turn.`;
+      this.scheduleTurnAutoPassIfDisconnected(room);
+      this.emitGameStateToRoom(room);
+    } catch (err: any) {
+      client.emit('error', { code: 'INVALID_MOVE', message: err?.message || 'Cannot pass turn' });
     }
   }
 
@@ -586,17 +625,24 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
       if (!latest || latest.winnerId) return;
       if (latest.players[latest.currentPlayerIndex]?.id !== seat.userId) return;
 
-      const { drawnCard } = this.unoService.drawCard(room.roomCode, seat.userId);
-      room.actionSeq += 1;
-      room.lastAction = {
-        seq: room.actionSeq,
-        type: 'DRAW',
-        actorUserId: seat.userId,
-        actorUsername: seat.username,
-        targetUserId: seat.userId,
-        targetUsername: seat.username,
-        drawCount: drawnCard ? 1 : 0,
-      };
+      if (latest.drawnPlayableCardId) {
+        this.unoService.passTurn(room.roomCode, seat.userId);
+      } else {
+        const { drawnCard, canPlayDrawn } = this.unoService.drawCard(room.roomCode, seat.userId);
+        if (canPlayDrawn) {
+          this.unoService.passTurn(room.roomCode, seat.userId);
+        }
+        room.actionSeq += 1;
+        room.lastAction = {
+          seq: room.actionSeq,
+          type: 'DRAW',
+          actorUserId: seat.userId,
+          actorUsername: seat.username,
+          targetUserId: seat.userId,
+          targetUsername: seat.username,
+          drawCount: drawnCard ? 1 : 0,
+        };
+      }
       room.lastEvent = `${seat.username} timed out and drew a card.`;
       this.scheduleTurnAutoPassIfDisconnected(room);
       this.emitGameStateToRoom(room);
@@ -656,6 +702,8 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
         direction: game.direction,
         currentTurnUserId,
         drawPileCount: game.drawPile.length,
+        drawnPlayableCardId:
+          seat.userId === currentTurnUserId ? game.drawnPlayableCardId : null,
         unoVulnerableUserIds: game.unoVulnerablePlayerIds,
         lastEvent: room.lastEvent,
         lastAction: room.lastAction,

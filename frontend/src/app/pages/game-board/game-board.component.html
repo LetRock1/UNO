@@ -82,9 +82,9 @@
             <button
               type="button"
               class="draw-pile-btn"
-              [class.can-draw]="isMyTurn()"
+              [class.can-draw]="isMyTurn() && !canPassTurn()"
               [class.dealing-deck]="dealingCards()"
-              [disabled]="!isMyTurn()"
+              [disabled]="!isMyTurn() || canPassTurn()"
               (click)="drawCard()"
             >
               <span class="pile-title">DRAW</span>
@@ -151,11 +151,20 @@
             [class.hit-shake]="hitTargetUserId() === gs.myUserId"
           >
             <span class="turn-status">
-              {{ isMyTurn() ? 'Your Turn' : 'Waiting for ' + currentTurnUsername() }}
+              {{
+                canPassTurn()
+                  ? 'Play drawn card or Pass'
+                  : isMyTurn()
+                    ? 'Your Turn'
+                    : 'Waiting for ' + currentTurnUsername()
+              }}
             </span>
             <div class="turn-meta">
               @if (hitTargetUserId() === gs.myUserId && hitBadgeText(); as myBadge) {
                 <span class="my-hit-pill">{{ myBadge }}</span>
+              }
+              @if (canPassTurn()) {
+                <button type="button" (click)="passTurn()">Pass Turn</button>
               }
               <button
                 type="button"

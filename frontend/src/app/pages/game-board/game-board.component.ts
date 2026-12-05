@@ -54,6 +54,11 @@ export class GameBoardComponent implements OnInit, OnDestroy {
     return Boolean(gs && gs.status === 'active' && gs.currentTurnUserId === gs.myUserId);
   });
 
+  readonly canPassTurn = computed(() => {
+    const gs = this.gameState();
+    return Boolean(this.isMyTurn() && gs?.drawnPlayableCardId);
+  });
+
   readonly currentTurnUsername = computed(() => {
     const gs = this.gameState();
     if (!gs || !gs.currentTurnUserId) return '';
@@ -189,7 +194,13 @@ export class GameBoardComponent implements OnInit, OnDestroy {
     let banner: ActionBanner | null = null;
     let badge: string | null = null;
 
-    if (action.type === 'CATCH_UNO') {
+    if (action.type === 'PASS') {
+      banner = {
+        seq: action.seq,
+        text: `${action.actorUserId === myUserId ? 'You' : action.actorUsername} passed`,
+        tone: 'draw',
+      };
+    } else if (action.type === 'CATCH_UNO') {
       banner = {
         seq: action.seq,
         text: `${action.actorUserId === myUserId ? 'You' : action.actorUsername} caught ${targetLabel} without UNO! (+2)`,
@@ -267,6 +278,9 @@ export class GameBoardComponent implements OnInit, OnDestroy {
   isCardPlayable(card: Card): boolean {
     const gs = this.gameState();
     if (!gs || !this.isMyTurn() || !gs.topDiscard) return false;
+    if (gs.drawnPlayableCardId) {
+      return card.id === gs.drawnPlayableCardId;
+    }
     return (
       card.color === 'WILD' ||
       card.color === gs.activeColor ||
@@ -297,9 +311,15 @@ export class GameBoardComponent implements OnInit, OnDestroy {
   }
 
   drawCard(): void {
-    if (!this.isMyTurn()) return;
+    if (!this.isMyTurn() || this.canPassTurn()) return;
     this.pendingWildCardId.set(null);
     this.socketService.drawCard(this.roomCode);
+  }
+
+  passTurn(): void {
+    if (!this.canPassTurn()) return;
+    this.pendingWildCardId.set(null);
+    this.socketService.passTurn(this.roomCode);
   }
 
   declareUno(): void {

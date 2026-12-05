@@ -30,7 +30,7 @@ export interface GameResultSummary {
 
 export interface GameActionInfo {
   seq: number;
-  type: 'PLAY' | 'DRAW' | 'CATCH_UNO';
+  type: 'PLAY' | 'DRAW' | 'PASS' | 'CATCH_UNO';
   actorUserId: string;
   actorUsername: string;
   targetUserId: string | null;

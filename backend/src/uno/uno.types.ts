@@ -43,6 +43,7 @@ export interface GameState {
   currentPlayerIndex: number;
   direction: 1 | -1;
   activeColor: CardColor;
+  drawnPlayableCardId: string | null;
   unoVulnerablePlayerIds: string[];
   winnerId: string | null;
 }
