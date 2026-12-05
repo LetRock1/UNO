@@ -10,7 +10,7 @@ import {
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 import { UnoService } from '../uno/uno.service';
-import { CardColor } from '../uno/uno.types';
+import { CardColor, CardValue } from '../uno/uno.types';
 import { RoomSeat, RoomService, RoomSession } from './room.service';
 
 interface SocketUser {
@@ -309,6 +309,8 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
       room.forfeitedPlayers = [];
       room.rematchVotes.clear();
       room.result = null;
+      room.actionSeq = 0;
+      room.lastAction = null;
       room.lastEvent = 'Game started.';
       this.emitGameStateToRoom(room);
     } catch (err: any) {
@@ -329,7 +331,7 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
     }
 
     try {
-      const { game, playedCard } = this.unoService.playCard(
+      const { game, playedCard, affectedPlayerId } = this.unoService.playCard(
         room.roomCode,
         user.id,
         payload.cardId,
@@ -342,9 +344,46 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
         seat.turnAutoPassTimer = null;
       }
 
+      const targetUsername = affectedPlayerId
+        ? room.seats.get(affectedPlayerId)?.username ?? 'Player'
+        : null;
       const colorLabel =
         playedCard.color === CardColor.WILD ? payload.chosenColor || 'WILD' : playedCard.color;
-      room.lastEvent = `${user.username} played ${colorLabel} ${playedCard.value}.`;
+      const drawCount =
+        playedCard.value === CardValue.WILD_DRAW_FOUR
+          ? 4
+          : playedCard.value === CardValue.DRAW_TWO
+            ? 2
+            : undefined;
+
+      room.actionSeq += 1;
+      room.lastAction = {
+        seq: room.actionSeq,
+        type: 'PLAY',
+        actorUserId: user.id,
+        actorUsername: user.username,
+        targetUserId: affectedPlayerId,
+        targetUsername,
+        cardValue: playedCard.value,
+        chosenColor: colorLabel,
+        drawCount,
+      };
+
+      if (playedCard.value === CardValue.WILD_DRAW_FOUR && targetUsername) {
+        room.lastEvent = `${user.username} hit ${targetUsername} with +4 (${colorLabel})!`;
+      } else if (playedCard.value === CardValue.DRAW_TWO && targetUsername) {
+        room.lastEvent = `${user.username} hit ${targetUsername} with +2!`;
+      } else if (playedCard.value === CardValue.SKIP && targetUsername) {
+        room.lastEvent = `${user.username} skipped ${targetUsername}!`;
+      } else if (playedCard.value === CardValue.REVERSE) {
+        room.lastEvent = targetUsername
+          ? `${user.username} reversed & skipped ${targetUsername}!`
+          : `${user.username} reversed direction!`;
+      } else if (playedCard.color === CardColor.WILD) {
+        room.lastEvent = `${user.username} played WILD → ${colorLabel}!`;
+      } else {
+        room.lastEvent = `${user.username} played ${colorLabel} ${playedCard.value}.`;
+      }
 
       if (game.winnerId) {
         await this.roomService.persistMatch(room, game, 'completed');
@@ -371,61 +410,28 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
     }
 
     try {
-      this.unoService.drawCard(room.roomCode, user.id);
+      const { drawnCard } = this.unoService.drawCard(room.roomCode, user.id);
       const seat = room.seats.get(user.id);
       if (seat?.turnAutoPassTimer) {
         clearTimeout(seat.turnAutoPassTimer);
         seat.turnAutoPassTimer = null;
       }
 
+      room.actionSeq += 1;
+      room.lastAction = {
+        seq: room.actionSeq,
+        type: 'DRAW',
+        actorUserId: user.id,
+        actorUsername: user.username,
+        targetUserId: user.id,
+        targetUsername: user.username,
+        drawCount: drawnCard ? 1 : 0,
+      };
       room.lastEvent = `${user.username} drew a card.`;
       this.scheduleTurnAutoPassIfDisconnected(room);
       this.emitGameStateToRoom(room);
     } catch (err: any) {
       client.emit('error', { code: 'INVALID_MOVE', message: err?.message || 'Cannot draw card' });
-    }
-  }
-
-  @SubscribeMessage('game:declare-uno')
-  handleDeclareUno(
-    @ConnectedSocket() client: Socket,
-    @MessageBody() payload: { roomCode: string },
-  ): void {
-    const user = client.data.user as SocketUser;
-    const room = this.roomService.getRoom(payload?.roomCode || '');
-    if (!room || room.status !== 'active') {
-      client.emit('error', { code: 'GAME_ERROR', message: 'Active game not found' });
-      return;
-    }
-
-    try {
-      this.unoService.declareUno(room.roomCode, user.id);
-      room.lastEvent = `${user.username} called UNO!`;
-      this.emitGameStateToRoom(room);
-    } catch (err: any) {
-      client.emit('error', { code: 'UNO_ERROR', message: err?.message || 'Cannot call UNO' });
-    }
-  }
-
-  @SubscribeMessage('game:catch-uno')
-  handleCatchUno(
-    @ConnectedSocket() client: Socket,
-    @MessageBody() payload: { roomCode: string; targetUserId: string },
-  ): void {
-    const user = client.data.user as SocketUser;
-    const room = this.roomService.getRoom(payload?.roomCode || '');
-    if (!room || room.status !== 'active') {
-      client.emit('error', { code: 'GAME_ERROR', message: 'Active game not found' });
-      return;
-    }
-
-    try {
-      this.unoService.catchUno(room.roomCode, user.id, payload.targetUserId);
-      const targetName = room.seats.get(payload.targetUserId)?.username || 'Player';
-      room.lastEvent = `${user.username} caught ${targetName} without calling UNO! (+2 cards)`;
-      this.emitGameStateToRoom(room);
-    } catch (err: any) {
-      client.emit('error', { code: 'UNO_ERROR', message: err?.message || 'Cannot catch UNO' });
     }
   }
 
@@ -452,6 +458,8 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
       room.forfeitedPlayers = [];
       room.rematchVotes.clear();
       room.result = null;
+      room.actionSeq = 0;
+      room.lastAction = null;
       room.startedAt = new Date();
       room.status = 'active';
       room.lastEvent = 'Rematch started.';
@@ -525,7 +533,17 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
       if (!latest || latest.winnerId) return;
       if (latest.players[latest.currentPlayerIndex]?.id !== seat.userId) return;
 
-      this.unoService.drawCard(room.roomCode, seat.userId);
+      const { drawnCard } = this.unoService.drawCard(room.roomCode, seat.userId);
+      room.actionSeq += 1;
+      room.lastAction = {
+        seq: room.actionSeq,
+        type: 'DRAW',
+        actorUserId: seat.userId,
+        actorUsername: seat.username,
+        targetUserId: seat.userId,
+        targetUsername: seat.username,
+        drawCount: drawnCard ? 1 : 0,
+      };
       room.lastEvent = `${seat.username} timed out and drew a card.`;
       this.scheduleTurnAutoPassIfDisconnected(room);
       this.emitGameStateToRoom(room);
@@ -585,9 +603,8 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
         direction: game.direction,
         currentTurnUserId,
         drawPileCount: game.drawPile.length,
-        unoVulnerableUserId: game.unoVulnerablePlayerId,
-        unoPreDeclared: game.unoPreDeclaredPlayerId === seat.userId,
         lastEvent: room.lastEvent,
+        lastAction: room.lastAction,
         result: room.result,
         rematchVotes,
       });

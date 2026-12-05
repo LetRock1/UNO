@@ -69,6 +69,18 @@ export interface GameResult {
   durationSeconds: number;
 }
 
+export interface GameActionInfo {
+  seq: number;
+  type: 'PLAY' | 'DRAW';
+  actorUserId: string;
+  actorUsername: string;
+  targetUserId: string | null;
+  targetUsername: string | null;
+  cardValue?: CardValue;
+  chosenColor?: CardColor;
+  drawCount?: number;
+}
+
 export interface GameStateView {
   roomCode: string;
   hostUserId: string;
@@ -81,9 +93,8 @@ export interface GameStateView {
   direction: 1 | -1;
   currentTurnUserId: string | null;
   drawPileCount: number;
-  unoVulnerableUserId: string | null;
-  unoPreDeclared: boolean;
   lastEvent: string | null;
+  lastAction: GameActionInfo | null;
   result: GameResult | null;
   rematchVotes: string[];
 }

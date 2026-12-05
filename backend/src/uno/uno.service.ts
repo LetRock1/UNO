@@ -28,8 +28,6 @@ export class UnoService {
       currentPlayerIndex: 0,
       direction: 1,
       activeColor: startCard.color,
-      unoVulnerablePlayerId: null,
-      unoPreDeclaredPlayerId: null,
       winnerId: null,
     };
 
@@ -50,7 +48,7 @@ export class UnoService {
     playerId: string,
     cardId: string,
     chosenColor?: CardColor,
-  ): { game: GameState; playedCard: Card } {
+  ): { game: GameState; playedCard: Card; affectedPlayerId: string | null } {
     const game = this.requireActiveGame(roomCode);
     const currentPlayer = game.players[game.currentPlayerIndex];
 
@@ -77,46 +75,40 @@ export class UnoService {
       }
     }
 
-    game.unoVulnerablePlayerId = null;
-
     currentPlayer.hand.splice(cardIndex, 1);
     game.discardPile.push(card);
     game.activeColor = card.color === CardColor.WILD ? chosenColor! : card.color;
 
     if (currentPlayer.hand.length === 0) {
       game.winnerId = playerId;
-      game.unoPreDeclaredPlayerId = null;
-      return { game, playedCard: card };
+      return { game, playedCard: card, affectedPlayerId: null };
     }
 
-    // Mark player vulnerable to UNO catch if they dropped to 1 card without pre-declaring
-    if (currentPlayer.hand.length === 1) {
-      if (game.unoPreDeclaredPlayerId !== playerId) {
-        game.unoVulnerablePlayerId = playerId;
-      }
-    }
-    game.unoPreDeclaredPlayerId = null;
+    let affectedPlayerId: string | null = null;
+    const nextPlayerId = this.getNextPlayerId(game);
 
     if (card.value === CardValue.REVERSE) {
       if (game.players.length === 2) {
+        affectedPlayerId = nextPlayerId;
         this.advanceTurn(game, 2);
       } else {
         game.direction = (game.direction * -1) as 1 | -1;
         this.advanceTurn(game, 1);
       }
     } else if (card.value === CardValue.SKIP) {
+      affectedPlayerId = nextPlayerId;
       this.advanceTurn(game, 2);
     } else if (card.value === CardValue.DRAW_TWO) {
-      this.giveCardsToNextPlayer(game, 2);
+      affectedPlayerId = this.giveCardsToNextPlayer(game, 2);
       this.advanceTurn(game, 2);
     } else if (card.value === CardValue.WILD_DRAW_FOUR) {
-      this.giveCardsToNextPlayer(game, 4);
+      affectedPlayerId = this.giveCardsToNextPlayer(game, 4);
       this.advanceTurn(game, 2);
     } else {
       this.advanceTurn(game, 1);
     }
 
-    return { game, playedCard: card };
+    return { game, playedCard: card, affectedPlayerId };
   }
 
   drawCard(roomCode: string, playerId: string): { game: GameState; drawnCard: Card | null } {
@@ -127,63 +119,13 @@ export class UnoService {
       throw new Error('Not your turn');
     }
 
-    game.unoPreDeclaredPlayerId = null;
-    if (game.unoVulnerablePlayerId === playerId) {
-      game.unoVulnerablePlayerId = null;
-    }
-
-  const drawnCard = this.drawFromPile(game);
+    const drawnCard = this.drawFromPile(game);
     if (drawnCard) {
       currentPlayer.hand.push(drawnCard);
     }
 
     this.advanceTurn(game, 1);
     return { game, drawnCard };
-  }
-
-  declareUno(roomCode: string, playerId: string): GameState {
-    const game = this.requireActiveGame(roomCode);
-    const player = game.players.find((p) => p.id === playerId);
-    if (!player) {
-      throw new Error('Player not in game');
-    }
-
-    const currentPlayer = game.players[game.currentPlayerIndex];
-    if (currentPlayer.id === playerId && player.hand.length === 2) {
-      game.unoPreDeclaredPlayerId = playerId;
-      return game;
-    }
-
-    if (game.unoVulnerablePlayerId === playerId) {
-      game.unoVulnerablePlayerId = null;
-      return game;
-    }
-
-    throw new Error('Cannot declare UNO right now');
-  }
-
-  catchUno(roomCode: string, catcherId: string, targetUserId: string): GameState {
-    const game = this.requireActiveGame(roomCode);
-    const catcher = game.players.find((p) => p.id === catcherId);
-    const target = game.players.find((p) => p.id === targetUserId);
-
-    if (!catcher || !target) {
-      throw new Error('Player not in game');
-    }
-
-    if (game.unoVulnerablePlayerId !== targetUserId || catcherId === targetUserId) {
-      throw new Error('No UNO violation to catch');
-    }
-
-    for (let i = 0; i < 2; i++) {
-      const card = this.drawFromPile(game);
-      if (card) {
-        target.hand.push(card);
-      }
-    }
-
-    game.unoVulnerablePlayerId = null;
-    return game;
   }
 
   removePlayer(roomCode: string, playerId: string): { game: GameState; cardsRemaining: number } {
@@ -203,13 +145,6 @@ export class UnoService {
     if (removed.hand.length > 0) {
       game.drawPile.push(...removed.hand);
       game.drawPile = this.shuffle(game.drawPile);
-    }
-
-    if (game.unoVulnerablePlayerId === playerId) {
-      game.unoVulnerablePlayerId = null;
-    }
-    if (game.unoPreDeclaredPlayerId === playerId) {
-      game.unoPreDeclaredPlayerId = null;
     }
 
     if (game.players.length === 0) {
@@ -252,9 +187,16 @@ export class UnoService {
     game.currentPlayerIndex = (((game.currentPlayerIndex + game.direction * steps) % len) + len) % len;
   }
 
-  private giveCardsToNextPlayer(game: GameState, count: number): void {
+  private getNextPlayerId(game: GameState): string | null {
     const len = game.players.length;
-    if (len === 0) return;
+    if (len === 0) return null;
+    const nextIdx = (((game.currentPlayerIndex + game.direction) % len) + len) % len;
+    return game.players[nextIdx]?.id ?? null;
+  }
+
+  private giveCardsToNextPlayer(game: GameState, count: number): string | null {
+    const len = game.players.length;
+    if (len === 0) return null;
     const nextIdx = (((game.currentPlayerIndex + game.direction) % len) + len) % len;
     const target = game.players[nextIdx];
     for (let i = 0; i < count; i++) {
@@ -263,6 +205,7 @@ export class UnoService {
         target.hand.push(card);
       }
     }
+    return target.id;
   }
 
 private drawFromPile(game: GameState): Card | null {

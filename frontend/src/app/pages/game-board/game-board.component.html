@@ -1,5 +1,5 @@
 <div class="top-nav">
-  <strong>UNO - Room {{ roomCode }}</strong>
+  <strong>UNO · Room {{ roomCode }}</strong>
   <div class="nav-links">
     <span>Signed in as <strong>{{ authService.currentUser()?.username }}</strong></span>
     <button type="button" (click)="logout()">Logout</button>
@@ -24,80 +24,95 @@
 
   @if (gameState(); as gs) {
     <div class="felt-table">
+      <!-- Opponents -->
       <div class="opponents-row">
         @for (opp of opponents(); track opp.userId) {
           <div
             class="opponent-badge"
             [class.active-turn]="gs.status === 'active' && gs.currentTurnUserId === opp.userId"
             [class.offline]="!opp.connected"
+            [class.hit-shake]="hitTargetUserId() === opp.userId"
           >
-            <div class="opp-name">
-              {{ opp.username }}
+            @if (hitTargetUserId() === opp.userId && hitBadgeText(); as badge) {
+              <span class="hit-pill">{{ badge }}</span>
+            }
+
+            <div class="opp-header">
+              <span class="opp-avatar">{{ (opp.username.charAt(0) || 'P').toUpperCase() }}</span>
+              <span class="opp-name">{{ opp.username }}</span>
+            </div>
+
+            <div class="opp-meta">
+              <span class="opp-cards">{{ opp.cardCount }} {{ opp.cardCount === 1 ? 'card' : 'cards' }}</span>
               @if (!opp.connected) {
                 <span class="tag tag-offline">Offline</span>
+              } @else if (gs.status === 'active' && opp.cardCount === 1) {
+                <span class="tag tag-last-card">Last Card!</span>
               }
             </div>
-            <div class="opp-cards">{{ opp.cardCount }} cards</div>
+
             @if (gs.status === 'active' && gs.currentTurnUserId === opp.userId) {
-              <div class="turn-pill">Turn</div>
-            }
-            @if (gs.status === 'active' && gs.unoVulnerableUserId === opp.userId) {
-              <button
-                type="button"
-                class="btn-danger catch-inline-btn"
-                (click)="catchUno(opp.userId)"
-              >
-                Catch UNO
-              </button>
+              <div class="turn-pill">Playing...</div>
             }
           </div>
         }
       </div>
 
+      <!-- Center Table -->
       <div class="center-area">
-        <div class="pile-box">
-          <button
-            type="button"
-            class="draw-pile-btn"
-            [disabled]="!isMyTurn()"
-            (click)="drawCard()"
-          >
-            <span class="pile-title">DRAW</span>
-            <span class="pile-count">{{ gs.drawPileCount }} left</span>
-          </button>
-        </div>
+        @if (actionBanner(); as banner) {
+          <div class="action-callout tone-{{ banner.tone }}">
+            {{ banner.text }}
+          </div>
+        }
 
-        <div class="pile-box">
-          @if (gs.topDiscard; as top) {
-            <div class="uno-card card-{{ top.color }}">
-              <span class="card-value">{{ formatCardValue(top.value) }}</span>
+        <div class="piles-and-info">
+          <div class="pile-box">
+            <button
+              type="button"
+              class="draw-pile-btn"
+              [class.can-draw]="isMyTurn()"
+              [disabled]="!isMyTurn()"
+              (click)="drawCard()"
+            >
+              <span class="pile-title">DRAW</span>
+              <span class="pile-count">{{ gs.drawPileCount }} left</span>
+            </button>
+          </div>
+
+          <div class="pile-box">
+            @if (gs.topDiscard; as top) {
+              <div class="uno-card card-{{ top.color }} discard-card" [class.discard-pop]="discardAnimating()">
+                <span class="card-value">{{ formatCardValue(top.value) }}</span>
+              </div>
+            }
+          </div>
+
+          <div class="table-info">
+            <div class="info-row">
+              <span>Active Color</span>
+              <span class="color-badge badge-{{ gs.activeColor }}">{{ gs.activeColor }}</span>
             </div>
-          }
-        </div>
-
-        <div class="table-info">
-          <div>
-            Active Color:
-            <span class="color-badge badge-{{ gs.activeColor }}">{{ gs.activeColor }}</span>
+            <div class="info-row">
+              <span>Direction</span>
+              <strong>{{ gs.direction === 1 ? '↻ Clockwise' : '↺ Counter-Clockwise' }}</strong>
+            </div>
+            @if (gs.lastEvent) {
+              <div class="last-event">{{ gs.lastEvent }}</div>
+            }
           </div>
-          <div>
-            Direction:
-            <strong>{{ gs.direction === 1 ? 'Clockwise' : 'Counter-Clockwise' }}</strong>
-          </div>
-          @if (gs.lastEvent) {
-            <div class="last-event">{{ gs.lastEvent }}</div>
-          }
         </div>
       </div>
 
+      <!-- Game Over OR Player Hand -->
       @if (gs.status === 'finished' && gs.result; as res) {
         <div class="game-over-panel">
           <h2>Game Over</h2>
-          <p>
+          <p class="winner-line">
             Winner: <strong>{{ res.winnerUsername }}</strong>
-            ({{ res.status === 'forfeit' ? 'Forfeit' : 'Completed' }})
+            <span class="tag">{{ res.status === 'forfeit' ? 'Forfeit' : 'Completed' }}</span>
           </p>
-          <p>Duration: {{ res.durationSeconds }}s</p>
+          <p class="duration-line">Duration: {{ res.durationSeconds }}s</p>
           <div class="game-over-actions">
             <button
               type="button"
@@ -116,33 +131,25 @@
         </div>
       } @else {
         <div class="player-section">
-          <div class="turn-bar" [class.my-turn]="isMyTurn()">
-            <span>
-              {{ isMyTurn() ? 'Your Turn' : 'Waiting for ' + currentTurnUsername() }}
+          <div
+            class="turn-bar"
+            [class.my-turn]="isMyTurn()"
+            [class.hit-shake]="hitTargetUserId() === gs.myUserId"
+          >
+            <span class="turn-status">
+              {{ isMyTurn() ? 'Your Turn — Pick a highlighted card or Draw' : 'Waiting for ' + currentTurnUsername() }}
             </span>
-            <div class="action-buttons">
-              @if (gs.unoPreDeclared) {
-                <span class="tag tag-ready">UNO Armed</span>
+            <div class="turn-meta">
+              @if (hitTargetUserId() === gs.myUserId && hitBadgeText(); as myBadge) {
+                <span class="my-hit-pill">{{ myBadge }}</span>
               }
-              <button
-                type="button"
-                class="btn-primary"
-                [disabled]="!canDeclareUno()"
-                (click)="declareUno()"
-              >
-                UNO!
-              </button>
-              @if (vulnerableOpponent(); as target) {
-                <button type="button" class="btn-danger" (click)="catchUno(target.userId)">
-                  Catch UNO ({{ target.username }})
-                </button>
-              }
+              <span class="hand-count-pill">Your Hand: {{ gs.myHand.length }}</span>
             </div>
           </div>
 
           @if (pendingWildCardId()) {
             <div class="wild-picker">
-              <span>Choose Wild Color:</span>
+              <strong>Choose Wild Color:</strong>
               @for (color of wildColors; track color) {
                 <button
                   type="button"
@@ -162,9 +169,13 @@
                 type="button"
                 class="uno-card card-{{ card.color }} hand-card"
                 [class.playable]="isCardPlayable(card)"
+                [class.new-card]="isNewCard(card.id)"
                 [disabled]="!isCardPlayable(card)"
                 (click)="onCardClick(card)"
               >
+                @if (isNewCard(card.id)) {
+                  <span class="new-badge">NEW</span>
+                }
                 <span class="card-value">{{ formatCardValue(card.value) }}</span>
               </button>
             }

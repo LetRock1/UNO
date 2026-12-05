@@ -28,6 +28,18 @@ export interface GameResultSummary {
   durationSeconds: number;
 }
 
+export interface GameActionInfo {
+  seq: number;
+  type: 'PLAY' | 'DRAW';
+  actorUserId: string;
+  actorUsername: string;
+  targetUserId: string | null;
+  targetUsername: string | null;
+  cardValue?: string;
+  chosenColor?: string;
+  drawCount?: number;
+}
+
 export interface RoomSession {
   roomCode: string;
   hostUserId: string;
@@ -38,6 +50,8 @@ export interface RoomSession {
   startedAt: Date | null;
   isPersisted: boolean;
   lastEvent: string | null;
+  lastAction: GameActionInfo | null;
+  actionSeq: number;
   result: GameResultSummary | null;
 }
 
@@ -84,6 +98,8 @@ export class RoomService {
       startedAt: null,
       isPersisted: false,
       lastEvent: null,
+      lastAction: null,
+      actionSeq: 0,
       result: null,
     };
 

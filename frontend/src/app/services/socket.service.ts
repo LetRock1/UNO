@@ -146,19 +146,6 @@ export class SocketService {
     this.socket?.emit('game:draw-card', { roomCode: roomCode.toUpperCase() });
   }
 
-  declareUno(roomCode: string): void {
-    this.lastError.set(null);
-    this.socket?.emit('game:declare-uno', { roomCode: roomCode.toUpperCase() });
-  }
-
-  catchUno(roomCode: string, targetUserId: string): void {
-    this.lastError.set(null);
-    this.socket?.emit('game:catch-uno', {
-      roomCode: roomCode.toUpperCase(),
-      targetUserId,
-    });
-  }
-
   voteRematch(roomCode: string): void {
     this.lastError.set(null);
     this.socket?.emit('game:rematch', { roomCode: roomCode.toUpperCase() });
