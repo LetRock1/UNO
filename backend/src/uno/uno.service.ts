@@ -70,7 +70,7 @@ export class UnoService {
     const card = currentPlayer.hand[cardIndex];
     const topDiscard = game.discardPile[game.discardPile.length - 1];
 
-    if (!this.isPlayable(card, topDiscard, game.activeColor)) {
+    if (!this.isPlayable(card, topDiscard, game.activeColor, currentPlayer.hand)) {
       throw new Error('Card cannot be played on current discard');
     }
 
@@ -145,7 +145,7 @@ export class UnoService {
 
     if (drawnCard) {
       currentPlayer.hand.push(drawnCard);
-      if (topDiscard && this.isPlayable(drawnCard, topDiscard, game.activeColor)) {
+      if (topDiscard && this.isPlayable(drawnCard, topDiscard, game.activeColor, currentPlayer.hand)) {
         game.drawnPlayableCardId = drawnCard.id;
         return { game, drawnCard, canPlayDrawn: true };
       }
@@ -261,11 +261,14 @@ export class UnoService {
     return game;
   }
 
-  private isPlayable(card: Card, topDiscard: Card, activeColor: CardColor): boolean {
+  private isPlayable(card: Card, topDiscard: Card, activeColor: CardColor, hand: Card[]): boolean {
+    if (card.value === CardValue.WILD_DRAW_FOUR) {
+      return !hand.some((c) => c.color === activeColor);
+    }
     return (
-    card.color === CardColor.WILD ||
-    card.color === activeColor ||
-    card.value === topDiscard.value
+      card.color === CardColor.WILD ||
+      card.color === activeColor ||
+      card.value === topDiscard.value
     );
   }
 

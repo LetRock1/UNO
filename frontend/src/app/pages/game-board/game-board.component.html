@@ -24,7 +24,7 @@
 
   @if (gameState(); as gs) {
     <div class="felt-table">
-      <!-- Opponents -->
+      <!-- Opponents Strip -->
       <div class="opponents-row">
         @for (opp of opponents(); track opp.userId) {
           <div
@@ -47,12 +47,12 @@
               @if (!opp.connected) {
                 <span class="tag tag-offline">Offline</span>
               } @else if (gs.status === 'active' && opp.cardCount === 1) {
-                <span class="tag tag-last-card">Last Card!</span>
+                <span class="tag tag-last-card">1 Left!</span>
               }
             </div>
 
             @if (gs.status === 'active' && gs.currentTurnUserId === opp.userId) {
-              <div class="turn-pill">Playing...</div>
+              <div class="turn-pill">Turn</div>
             }
             @if (isOpponentVulnerable(opp.userId)) {
               <button
@@ -60,7 +60,7 @@
                 class="btn-danger catch-inline-btn"
                 (click)="catchUno(opp.userId)"
               >
-                Catch UNO
+                Catch UNO!
               </button>
             }
           </div>
@@ -69,13 +69,15 @@
 
       <!-- Center Table -->
       <div class="center-area">
-        @if (actionBanner(); as banner) {
-          @for (bKey of [banner.seq]; track bKey) {
-            <div class="action-callout tone-{{ banner.tone }}">
-              {{ banner.text }}
-            </div>
+        <div class="callout-slot">
+          @if (actionBanner(); as banner) {
+            @for (bKey of [banner.seq]; track bKey) {
+              <div class="action-callout tone-{{ banner.tone }}">
+                {{ banner.text }}
+              </div>
+            }
           }
-        }
+        </div>
 
         <div class="piles-and-info">
           <div class="pile-box">
@@ -87,6 +89,7 @@
               [disabled]="!isMyTurn() || canPassTurn()"
               (click)="drawCard()"
             >
+              <span class="deck-emblem">UNO</span>
               <span class="pile-title">DRAW</span>
               <span class="pile-count">{{ gs.drawPileCount }} left</span>
             </button>
@@ -118,7 +121,7 @@
         </div>
       </div>
 
-      <!-- Game Over OR Player Hand -->
+      <!-- Game Over OR Hand Dock -->
       @if (gs.status === 'finished' && gs.result; as res) {
         <div class="game-over-panel">
           <h2>Game Over</h2>
@@ -144,7 +147,7 @@
           </div>
         </div>
       } @else {
-        <div class="player-section">
+        <div class="hand-dock">
           <div
             class="turn-bar"
             [class.my-turn]="isMyTurn()"
@@ -169,6 +172,7 @@
               <button
                 type="button"
                 class="btn-primary"
+                [class.uno-alert]="canDeclareUno()"
                 [disabled]="!canDeclareUno()"
                 (click)="declareUno()"
               >
@@ -207,6 +211,7 @@
                 [class.new-card]="isNewCard(card.id)"
                 [class.dealing]="dealingCards()"
                 [style.--deal-idx]="$index"
+                [title]="getCardHint(card)"
                 [disabled]="!isCardPlayable(card)"
                 (click)="onCardClick(card)"
               >
