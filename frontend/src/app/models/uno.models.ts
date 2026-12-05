@@ -93,7 +93,7 @@ export interface GameStateView {
   direction: 1 | -1;
   currentTurnUserId: string | null;
   drawPileCount: number;
-  unoVulnerableUserId: string | null;
+  unoVulnerableUserIds: string[];
   lastEvent: string | null;
   lastAction: GameActionInfo | null;
   result: GameResult | null;

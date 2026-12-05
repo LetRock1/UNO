@@ -656,7 +656,7 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
         direction: game.direction,
         currentTurnUserId,
         drawPileCount: game.drawPile.length,
-        unoVulnerableUserId: game.unoVulnerablePlayerId,
+        unoVulnerableUserIds: game.unoVulnerablePlayerIds,
         lastEvent: room.lastEvent,
         lastAction: room.lastAction,
         result: room.result,

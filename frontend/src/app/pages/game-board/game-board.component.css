@@ -5,12 +5,12 @@
 }
 
 .felt-table {
-  background: radial-gradient(circle at center, #256d3b 0%, #164425 100%);
-  border: 4px solid #10321b;
-  border-radius: 16px;
+  background: radial-gradient(circle at center, #226b3a 0%, #113a1e 100%);
+  border: 4px solid #0d2b16;
+  border-radius: 18px;
   padding: 24px 20px;
   color: #fff;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.22);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.28);
 }
 
 .opponents-row {
@@ -18,24 +18,24 @@
   flex-wrap: wrap;
   gap: 12px;
   justify-content: center;
-  margin-bottom: 22px;
+  margin-bottom: 20px;
 }
 
 .opponent-badge {
   position: relative;
-  background: rgba(0, 0, 0, 0.28);
+  background: rgba(0, 0, 0, 0.32);
   border: 2px solid rgba(255, 255, 255, 0.18);
-  border-radius: 10px;
-  padding: 10px 14px;
-  min-width: 148px;
+  border-radius: 12px;
+  padding: 10px 16px;
+  min-width: 150px;
   text-align: center;
-  transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+  transition: transform 0.2s ease, border-color 0.2s ease;
 }
 
 .opponent-badge.active-turn {
   border-color: #fdd835;
   background: rgba(253, 216, 53, 0.18);
-  box-shadow: 0 0 14px rgba(253, 216, 53, 0.35);
+  box-shadow: 0 0 16px rgba(253, 216, 53, 0.38);
 }
 
 .opponent-badge.offline {
@@ -63,8 +63,8 @@
 }
 
 .opp-avatar {
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.2);
   display: inline-flex;
@@ -114,9 +114,9 @@
   color: #fff;
   font-size: 12px;
   font-weight: 800;
-  padding: 2px 9px;
+  padding: 3px 10px;
   border-radius: 999px;
-  animation: badgePop 0.35s ease;
+  animation: badgePop 0.4s ease;
 }
 
 .hit-pill {
@@ -139,22 +139,23 @@
 .piles-and-info {
   display: flex;
   flex-wrap: wrap;
-  gap: 26px;
+  gap: 28px;
   align-items: center;
   justify-content: center;
 }
 
 .action-callout {
-  padding: 7px 16px;
+  padding: 8px 18px;
   border-radius: 999px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
-  animation: bannerSlide 0.25s ease;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
+  animation: bannerSlide 0.3s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .tone-penalty {
   background: #d32f2f;
-  border: 1px solid #ffcdd2;
+  border: 2px solid #ffcdd2;
 }
 
 .tone-skip {
@@ -167,19 +168,19 @@
 
 .tone-wild {
   background: #222;
-  border: 1px solid #fff;
+  border: 2px solid #fff;
 }
 
 .tone-draw {
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.22);
 }
 
 .draw-pile-btn,
 .uno-card {
   width: 82px;
-  height: 114px;
-  border-radius: 8px;
-  border: 2px solid rgba(255, 255, 255, 0.9);
+  height: 116px;
+  border-radius: 10px;
+  border: 2px solid rgba(255, 255, 255, 0.92);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -190,13 +191,17 @@
   color: #fff;
   flex-direction: column;
   gap: 6px;
-  box-shadow: 3px 3px 0 rgba(255, 255, 255, 0.35);
-  transition: transform 0.18s ease, background 0.18s ease;
+  box-shadow: 4px 4px 0 rgba(255, 255, 255, 0.32);
+  transition: transform 0.2s ease, background 0.2s ease;
 }
 
 .draw-pile-btn.can-draw:hover:not(:disabled) {
   background: #2f353b;
-  transform: translateY(-4px);
+  transform: translateY(-5px);
+}
+
+.dealing-deck {
+  animation: deckPulse 0.35s ease infinite alternate;
 }
 
 .pile-title {
@@ -220,7 +225,7 @@
 .last-event {
   background: rgba(0, 0, 0, 0.28);
   padding: 8px 12px;
-  border-radius: 6px;
+  border-radius: 8px;
   font-size: 13px;
 }
 
@@ -262,6 +267,22 @@
   color: #fff;
 }
 
+.discard-ring-RED {
+  box-shadow: 0 0 0 4px #ff5252, 0 8px 22px rgba(0, 0, 0, 0.35);
+}
+
+.discard-ring-YELLOW {
+  box-shadow: 0 0 0 4px #ffeb3b, 0 8px 22px rgba(0, 0, 0, 0.35);
+}
+
+.discard-ring-GREEN {
+  box-shadow: 0 0 0 4px #69f0ae, 0 8px 22px rgba(0, 0, 0, 0.35);
+}
+
+.discard-ring-BLUE {
+  box-shadow: 0 0 0 4px #40c4ff, 0 8px 22px rgba(0, 0, 0, 0.35);
+}
+
 .uno-card {
   position: relative;
   font-weight: 800;
@@ -273,7 +294,7 @@
 }
 
 .discard-pop {
-  animation: discardPop 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: discardDrop 0.42s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .player-section {
@@ -288,7 +309,7 @@
   gap: 10px;
   background: rgba(0, 0, 0, 0.28);
   padding: 10px 16px;
-  border-radius: 8px;
+  border-radius: 10px;
   margin-bottom: 16px;
   font-weight: 700;
 }
@@ -296,14 +317,7 @@
 .turn-bar.my-turn {
   background: #fdd835;
   color: #111;
-  box-shadow: 0 0 16px rgba(253, 216, 53, 0.35);
-}
-
-.hand-count-pill {
-  background: rgba(0, 0, 0, 0.16);
-  padding: 4px 10px;
-  border-radius: 999px;
-  font-size: 13px;
+  box-shadow: 0 0 18px rgba(253, 216, 53, 0.4);
 }
 
 .wild-picker {
@@ -315,9 +329,9 @@
   background: #fff;
   color: #222;
   padding: 12px 16px;
-  border-radius: 8px;
+  border-radius: 10px;
   margin-bottom: 16px;
-  animation: bannerSlide 0.2s ease;
+  animation: bannerSlide 0.25s ease;
 }
 
 .color-pick-btn {
@@ -330,32 +344,37 @@
   flex-wrap: wrap;
   gap: 10px;
   justify-content: center;
-  padding-top: 8px;
+  padding-top: 10px;
 }
 
 .hand-card.playable {
   border-color: #fff;
-  transform: translateY(-8px);
-  box-shadow: 0 8px 16px rgba(0, 0, 0, 0.28);
+  transform: translateY(-9px);
+  box-shadow: 0 10px 18px rgba(0, 0, 0, 0.32);
 }
 
 .hand-card.playable:hover {
-  transform: translateY(-12px);
+  transform: translateY(-14px);
 }
 
 .hand-card:disabled {
-  opacity: 0.52;
+  opacity: 0.5;
   transform: none;
 }
 
+.hand-card.dealing {
+  animation: dealCard 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--deal-idx, 0) * 110ms);
+}
+
 .hand-card.new-card {
-  box-shadow: 0 0 0 3px #fdd835, 0 8px 18px rgba(0, 0, 0, 0.3);
-  animation: cardArrive 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: 0 0 0 3px #fdd835, 0 10px 20px rgba(0, 0, 0, 0.35);
+  animation: cardArrive 0.5s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .new-badge {
   position: absolute;
-  top: -9px;
+  top: -10px;
   left: 50%;
   transform: translateX(-50%);
   background: #fdd835;
@@ -371,10 +390,10 @@
   margin-top: 22px;
   background: #fff;
   color: #222;
-  border-radius: 10px;
+  border-radius: 12px;
   padding: 24px;
   text-align: center;
-  animation: bannerSlide 0.25s ease;
+  animation: bannerSlide 0.3s ease;
 }
 
 .winner-line {
@@ -394,10 +413,47 @@
   margin-top: 16px;
 }
 
-@keyframes cardArrive {
+@keyframes dealCard {
   from {
     opacity: 0;
-    transform: translateY(-18px) scale(0.88);
+    transform: translateY(-75px) scale(0.65) rotate(-6deg);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes cardArrive {
+  0% {
+    opacity: 0;
+    transform: translateY(-48px) scale(0.75);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(4px) scale(1.05);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes discardDrop {
+  from {
+    opacity: 0.7;
+    transform: translateY(44px) scale(1.24) rotate(-6deg);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes bannerSlide {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.95);
   }
   to {
     opacity: 1;
@@ -405,40 +461,29 @@
   }
 }
 
-@keyframes discardPop {
-  from {
-    transform: scale(1.18) rotate(-3deg);
-  }
-  to {
-    transform: scale(1) rotate(0deg);
-  }
-}
-
-@keyframes bannerSlide {
-  from {
-    opacity: 0;
-    transform: translateY(-6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 @keyframes badgePop {
   0% {
-    transform: scale(0.6);
+    transform: scale(0.5);
   }
   70% {
-    transform: scale(1.15);
+    transform: scale(1.2);
   }
   100% {
     transform: scale(1);
   }
 }
 
+@keyframes deckPulse {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.05);
+  }
+}
+
 .hit-shake {
-  animation: hitShake 0.4s ease;
+  animation: hitShake 0.45s ease;
 }
 
 @keyframes hitShake {
@@ -446,13 +491,16 @@
   100% {
     transform: translateX(0);
   }
-  25% {
-    transform: translateX(-5px);
+  20% {
+    transform: translateX(-6px);
   }
-  50% {
-    transform: translateX(5px);
+  40% {
+    transform: translateX(6px);
   }
-  75% {
-    transform: translateX(-3px);
+  60% {
+    transform: translateX(-4px);
+  }
+  80% {
+    transform: translateX(4px);
   }
 }

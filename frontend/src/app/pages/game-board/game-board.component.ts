@@ -5,6 +5,7 @@ import { AuthService } from '../../services/auth.service';
 import { SocketService } from '../../services/socket.service';
 
 interface ActionBanner {
+  seq: number;
   text: string;
   tone: 'penalty' | 'skip' | 'reverse' | 'wild' | 'draw';
 }
@@ -26,19 +27,19 @@ export class GameBoardComponent implements OnInit, OnDestroy {
   readonly joinError = signal<string | null>(null);
   readonly wildColors: CardColor[] = ['RED', 'YELLOW', 'GREEN', 'BLUE'];
 
-  // UI feedback & animation signals
+  // Visual animation & feedback signals
+  readonly dealingCards = signal(false);
   readonly newlyArrivedIds = signal<Set<string>>(new Set());
   readonly actionBanner = signal<ActionBanner | null>(null);
   readonly hitTargetUserId = signal<string | null>(null);
   readonly hitBadgeText = signal<string | null>(null);
-  readonly discardAnimating = signal(false);
 
   private prevHandIds = new Set<string>();
   private hasSeenInitialHand = false;
   private lastActionSeq = 0;
+  private dealTimer: ReturnType<typeof setTimeout> | null = null;
   private newCardsTimer: ReturnType<typeof setTimeout> | null = null;
   private bannerTimer: ReturnType<typeof setTimeout> | null = null;
-  private discardTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly gameState = this.socketService.gameState;
 
@@ -61,14 +62,24 @@ export class GameBoardComponent implements OnInit, OnDestroy {
 
   readonly canDeclareUno = computed(() => {
     const gs = this.gameState();
-    return Boolean(gs && gs.status === 'active' && gs.unoVulnerableUserId === gs.myUserId);
+    return Boolean(
+      gs && gs.status === 'active' && gs.unoVulnerableUserIds.includes(gs.myUserId),
+    );
   });
 
   readonly vulnerableOpponent = computed(() => {
     const gs = this.gameState();
-    if (!gs || gs.status !== 'active' || !gs.unoVulnerableUserId) return null;
-    if (gs.unoVulnerableUserId === gs.myUserId) return null;
-    return gs.players.find((p) => p.userId === gs.unoVulnerableUserId) ?? null;
+    if (!gs || gs.status !== 'active') return null;
+    const targetId = gs.unoVulnerableUserIds.find((id) => id !== gs.myUserId);
+    if (!targetId) return null;
+    return gs.players.find((p) => p.userId === targetId) ?? null;
+  });
+
+  readonly discardAnimKey = computed(() => {
+    const gs = this.gameState();
+    if (!gs?.topDiscard) return 'none';
+    const seq = gs.lastAction?.type === 'PLAY' ? gs.lastAction.seq : 0;
+    return `${gs.topDiscard.id}_${seq}`;
   });
 
   readonly hasVotedRematch = computed(() => {
@@ -86,20 +97,24 @@ export class GameBoardComponent implements OnInit, OnDestroy {
         this.pendingWildCardId.set(null);
       }
 
+      // Fresh match or rematch: trigger one-by-one card dealing animation
+      if (!gs.lastAction && !this.hasSeenInitialHand && gs.status === 'active') {
+        this.triggerDealAnimation(gs.myHand.length);
+      } else if (!gs.lastAction && this.lastActionSeq !== 0) {
+        this.lastActionSeq = 0;
+        this.hasSeenInitialHand = false;
+        this.newlyArrivedIds.set(new Set());
+        this.actionBanner.set(null);
+        this.hitTargetUserId.set(null);
+        this.hitBadgeText.set(null);
+        this.triggerDealAnimation(gs.myHand.length);
+      }
+
       this.detectNewCards(gs.myHand, gs.lastAction);
 
       if (gs.lastAction && gs.lastAction.seq !== this.lastActionSeq) {
         this.lastActionSeq = gs.lastAction.seq;
         this.triggerActionFeedback(gs.lastAction, gs.myUserId);
-      } else if (!gs.lastAction) {
-        // Fresh match or rematch reset
-        this.lastActionSeq = 0;
-        this.hasSeenInitialHand = false;
-        this.prevHandIds = new Set(gs.myHand.map((c) => c.id));
-        this.newlyArrivedIds.set(new Set());
-        this.actionBanner.set(null);
-        this.hitTargetUserId.set(null);
-        this.hitBadgeText.set(null);
       }
     });
 
@@ -132,10 +147,19 @@ export class GameBoardComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    if (this.dealTimer) clearTimeout(this.dealTimer);
     if (this.newCardsTimer) clearTimeout(this.newCardsTimer);
     if (this.bannerTimer) clearTimeout(this.bannerTimer);
-    if (this.discardTimer) clearTimeout(this.discardTimer);
     this.socketService.setActiveRoom(null);
+  }
+
+  private triggerDealAnimation(cardCount: number): void {
+    this.dealingCards.set(true);
+    if (this.dealTimer) clearTimeout(this.dealTimer);
+    const duration = Math.max(800, cardCount * 110 + 450);
+    this.dealTimer = setTimeout(() => {
+      this.dealingCards.set(false);
+    }, duration);
   }
 
   private detectNewCards(hand: Card[], lastAction: GameActionInfo | null): void {
@@ -160,13 +184,6 @@ export class GameBoardComponent implements OnInit, OnDestroy {
   }
 
   private triggerActionFeedback(action: GameActionInfo, myUserId: string): void {
-    if (action.type === 'PLAY') {
-      this.discardAnimating.set(false);
-      setTimeout(() => this.discardAnimating.set(true), 0);
-      if (this.discardTimer) clearTimeout(this.discardTimer);
-      this.discardTimer = setTimeout(() => this.discardAnimating.set(false), 380);
-    }
-
     const targetLabel =
       action.targetUserId === myUserId ? 'You' : action.targetUsername || 'Player';
     let banner: ActionBanner | null = null;
@@ -174,36 +191,42 @@ export class GameBoardComponent implements OnInit, OnDestroy {
 
     if (action.type === 'CATCH_UNO') {
       banner = {
+        seq: action.seq,
         text: `${action.actorUserId === myUserId ? 'You' : action.actorUsername} caught ${targetLabel} without UNO! (+2)`,
         tone: 'penalty',
       };
       badge = '+2';
     } else if (action.type === 'DRAW' && action.drawCount) {
       banner = {
+        seq: action.seq,
         text: `${action.actorUserId === myUserId ? 'You' : action.actorUsername} drew a card`,
         tone: 'draw',
       };
       badge = '+1';
     } else if (action.cardValue === 'WILD_DRAW_FOUR') {
       banner = {
+        seq: action.seq,
         text: `+4 CARDS → ${targetLabel}! (Color: ${action.chosenColor})`,
         tone: 'penalty',
       };
       badge = '+4';
     } else if (action.cardValue === 'DRAW_TWO') {
       banner = {
+        seq: action.seq,
         text: `+2 CARDS → ${targetLabel}!`,
         tone: 'penalty',
       };
       badge = '+2';
     } else if (action.cardValue === 'SKIP') {
       banner = {
+        seq: action.seq,
         text: `${targetLabel} skipped!`,
         tone: 'skip',
       };
       badge = 'SKIP';
     } else if (action.cardValue === 'REVERSE') {
       banner = {
+        seq: action.seq,
         text: action.targetUserId
           ? `Reversed! ${targetLabel} skipped`
           : 'Direction Reversed!',
@@ -212,6 +235,7 @@ export class GameBoardComponent implements OnInit, OnDestroy {
       badge = action.targetUserId ? 'REV' : null;
     } else if (action.cardValue === 'WILD') {
       banner = {
+        seq: action.seq,
         text: `Color changed to ${action.chosenColor}`,
         tone: 'wild',
       };
@@ -229,6 +253,11 @@ export class GameBoardComponent implements OnInit, OnDestroy {
         this.hitBadgeText.set(null);
       }, 2800);
     }
+  }
+
+  isOpponentVulnerable(userId: string): boolean {
+    const gs = this.gameState();
+    return Boolean(gs && gs.status === 'active' && gs.unoVulnerableUserIds.includes(userId));
   }
 
   isNewCard(cardId: string): boolean {

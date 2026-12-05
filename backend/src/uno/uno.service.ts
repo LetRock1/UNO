@@ -28,7 +28,7 @@ export class UnoService {
       currentPlayerIndex: 0,
       direction: 1,
       activeColor: startCard.color,
-      unoVulnerablePlayerId: null,
+      unoVulnerablePlayerIds: [],
       winnerId: null,
     };
 
@@ -76,11 +76,10 @@ export class UnoService {
       }
     }
 
-    game.unoVulnerablePlayerId = null;
-
     currentPlayer.hand.splice(cardIndex, 1);
     game.discardPile.push(card);
     game.activeColor = card.color === CardColor.WILD ? chosenColor! : card.color;
+    game.unoVulnerablePlayerIds = game.unoVulnerablePlayerIds.filter((id) => id !== playerId);
 
     if (currentPlayer.hand.length === 0) {
       game.winnerId = playerId;
@@ -88,7 +87,7 @@ export class UnoService {
     }
 
     if (currentPlayer.hand.length === 1) {
-      game.unoVulnerablePlayerId = playerId;
+      game.unoVulnerablePlayerIds.push(playerId);
     }
 
     let affectedPlayerId: string | null = null;
@@ -126,9 +125,7 @@ export class UnoService {
       throw new Error('Not your turn');
     }
 
-    if (game.unoVulnerablePlayerId === playerId) {
-      game.unoVulnerablePlayerId = null;
-    }
+    game.unoVulnerablePlayerIds = game.unoVulnerablePlayerIds.filter((id) => id !== playerId);
 
     const drawnCard = this.drawFromPile(game);
     if (drawnCard) {
@@ -146,8 +143,8 @@ export class UnoService {
       throw new Error('Player not in game');
     }
 
-    if (game.unoVulnerablePlayerId === playerId) {
-      game.unoVulnerablePlayerId = null;
+    if (game.unoVulnerablePlayerIds.includes(playerId)) {
+      game.unoVulnerablePlayerIds = game.unoVulnerablePlayerIds.filter((id) => id !== playerId);
       return game;
     }
 
@@ -163,7 +160,7 @@ export class UnoService {
       throw new Error('Player not in game');
     }
 
-    if (game.unoVulnerablePlayerId !== targetUserId || catcherId === targetUserId) {
+    if (!game.unoVulnerablePlayerIds.includes(targetUserId) || catcherId === targetUserId) {
       throw new Error('No UNO violation to catch');
     }
 
@@ -174,7 +171,7 @@ export class UnoService {
       }
     }
 
-    game.unoVulnerablePlayerId = null;
+    game.unoVulnerablePlayerIds = game.unoVulnerablePlayerIds.filter((id) => id !== targetUserId);
     return game;
   }
 
@@ -197,9 +194,7 @@ export class UnoService {
       game.drawPile = this.shuffle(game.drawPile);
     }
 
-    if (game.unoVulnerablePlayerId === playerId) {
-      game.unoVulnerablePlayerId = null;
-    }
+    game.unoVulnerablePlayerIds = game.unoVulnerablePlayerIds.filter((id) => id !== playerId);
 
     if (game.players.length === 0) {
       game.currentPlayerIndex = 0;
@@ -259,6 +254,7 @@ export class UnoService {
         target.hand.push(card);
       }
     }
+    game.unoVulnerablePlayerIds = game.unoVulnerablePlayerIds.filter((id) => id !== target.id);
     return target.id;
   }
 

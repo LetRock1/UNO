@@ -54,7 +54,7 @@
             @if (gs.status === 'active' && gs.currentTurnUserId === opp.userId) {
               <div class="turn-pill">Playing...</div>
             }
-            @if (gs.status === 'active' && gs.unoVulnerableUserId === opp.userId) {
+            @if (isOpponentVulnerable(opp.userId)) {
               <button
                 type="button"
                 class="btn-danger catch-inline-btn"
@@ -70,9 +70,11 @@
       <!-- Center Table -->
       <div class="center-area">
         @if (actionBanner(); as banner) {
-          <div class="action-callout tone-{{ banner.tone }}">
-            {{ banner.text }}
-          </div>
+          @for (bKey of [banner.seq]; track bKey) {
+            <div class="action-callout tone-{{ banner.tone }}">
+              {{ banner.text }}
+            </div>
+          }
         }
 
         <div class="piles-and-info">
@@ -81,6 +83,7 @@
               type="button"
               class="draw-pile-btn"
               [class.can-draw]="isMyTurn()"
+              [class.dealing-deck]="dealingCards()"
               [disabled]="!isMyTurn()"
               (click)="drawCard()"
             >
@@ -91,9 +94,11 @@
 
           <div class="pile-box">
             @if (gs.topDiscard; as top) {
-              <div class="uno-card card-{{ top.color }} discard-card" [class.discard-pop]="discardAnimating()">
-                <span class="card-value">{{ formatCardValue(top.value) }}</span>
-              </div>
+              @for (dKey of [discardAnimKey()]; track dKey) {
+                <div class="uno-card card-{{ top.color }} discard-ring-{{ gs.activeColor }} discard-pop">
+                  <span class="card-value">{{ formatCardValue(top.value) }}</span>
+                </div>
+              }
             }
           </div>
 
@@ -146,7 +151,7 @@
             [class.hit-shake]="hitTargetUserId() === gs.myUserId"
           >
             <span class="turn-status">
-              {{ isMyTurn() ? 'Your Turn — Pick a highlighted card or Draw' : 'Waiting for ' + currentTurnUsername() }}
+              {{ isMyTurn() ? 'Your Turn' : 'Waiting for ' + currentTurnUsername() }}
             </span>
             <div class="turn-meta">
               @if (hitTargetUserId() === gs.myUserId && hitBadgeText(); as myBadge) {
@@ -165,7 +170,6 @@
                   Catch UNO ({{ target.username }})
                 </button>
               }
-              <span class="hand-count-pill">Your Hand: {{ gs.myHand.length }}</span>
             </div>
           </div>
 
@@ -192,6 +196,8 @@
                 class="uno-card card-{{ card.color }} hand-card"
                 [class.playable]="isCardPlayable(card)"
                 [class.new-card]="isNewCard(card.id)"
+                [class.dealing]="dealingCards()"
+                [style.--deal-idx]="$index"
                 [disabled]="!isCardPlayable(card)"
                 (click)="onCardClick(card)"
               >
