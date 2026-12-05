@@ -106,11 +106,11 @@ export class UnoService {
     const nextPlayerId = this.getNextPlayerId(game);
 
     if (card.value === CardValue.REVERSE) {
+      game.direction = (game.direction * -1) as 1 | -1;
       if (game.players.length === 2) {
         affectedPlayerId = nextPlayerId;
         this.advanceTurn(game, 2);
       } else {
-        game.direction = (game.direction * -1) as 1 | -1;
         this.advanceTurn(game, 1);
       }
     } else if (card.value === CardValue.SKIP) {

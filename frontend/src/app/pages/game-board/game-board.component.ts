@@ -126,6 +126,7 @@ export class GameBoardComponent implements OnInit, OnDestroy {
     effect(() => {
       const reason = this.socketService.closedReason();
       if (reason) {
+        this.authService.clearActiveRoom();
         void this.router.navigate(['/home']);
       }
     });
@@ -213,7 +214,6 @@ export class GameBoardComponent implements OnInit, OnDestroy {
         text: `${action.actorUserId === myUserId ? 'You' : action.actorUsername} drew a card`,
         tone: 'draw',
       };
-      badge = '+1';
     } else if (action.cardValue === 'WILD_DRAW_FOUR') {
       banner = {
         seq: action.seq,
@@ -243,7 +243,6 @@ export class GameBoardComponent implements OnInit, OnDestroy {
           : 'Direction Reversed!',
         tone: 'reverse',
       };
-      badge = action.targetUserId ? 'REV' : null;
     } else if (action.cardValue === 'WILD') {
       banner = {
         seq: action.seq,

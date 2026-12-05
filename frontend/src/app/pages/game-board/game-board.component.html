@@ -43,11 +43,11 @@
             </div>
 
             <div class="opp-meta">
-              <span class="opp-cards">{{ opp.cardCount }} {{ opp.cardCount === 1 ? 'card' : 'cards' }}</span>
+              <span class="opp-cards" [class.last-card]="gs.status === 'active' && opp.cardCount === 1">
+                {{ opp.cardCount }} {{ opp.cardCount === 1 ? 'card' : 'cards' }}
+              </span>
               @if (!opp.connected) {
                 <span class="tag tag-offline">Offline</span>
-              } @else if (gs.status === 'active' && opp.cardCount === 1) {
-                <span class="tag tag-last-card">1 Left!</span>
               }
             </div>
 
@@ -114,9 +114,6 @@
               <span>Direction</span>
               <strong>{{ gs.direction === 1 ? '↻ Clockwise' : '↺ Counter-Clockwise' }}</strong>
             </div>
-            @if (gs.lastEvent) {
-              <div class="last-event">{{ gs.lastEvent }}</div>
-            }
           </div>
         </div>
       </div>
@@ -163,9 +160,6 @@
               }}
             </span>
             <div class="turn-meta">
-              @if (hitTargetUserId() === gs.myUserId && hitBadgeText(); as myBadge) {
-                <span class="my-hit-pill">{{ myBadge }}</span>
-              }
               @if (canPassTurn()) {
                 <button type="button" (click)="passTurn()">Pass Turn</button>
               }

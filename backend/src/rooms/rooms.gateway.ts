@@ -86,7 +86,11 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
       room.rematchVotes.delete(user.id);
       this.roomService.transferHostIfNeeded(room, user.id);
 
-      if (room.seats.size === 0 || !this.hasConnectedPlayer(room)) {
+      if (room.seats.size < 2 || !this.hasConnectedPlayer(room)) {
+        this.server.to(room.roomCode).emit('room:closed', {
+          roomCode: room.roomCode,
+          reason: 'All other players left the room.',
+        });
         this.roomService.deleteRoom(room.roomCode);
       } else {
         this.emitGameStateToRoom(room);
@@ -241,7 +245,11 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
     }
 
     if (room.status === 'finished') {
-      if (room.seats.size === 0 || !this.hasConnectedPlayer(room)) {
+      if (room.seats.size < 2 || !this.hasConnectedPlayer(room)) {
+        this.server.to(room.roomCode).emit('room:closed', {
+          roomCode: room.roomCode,
+          reason: 'All other players left the room.',
+        });
         this.roomService.deleteRoom(room.roomCode);
       } else {
         this.emitGameStateToRoom(room);

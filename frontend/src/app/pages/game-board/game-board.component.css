@@ -83,9 +83,9 @@
   color: #e4ece6;
 }
 
-.tag-last-card {
-  background: #ff9800;
-  color: #111;
+.opp-cards.last-card {
+  color: #ffb74d;
+  font-weight: 700;
 }
 
 .turn-pill {
@@ -106,22 +106,18 @@
   animation: pulseAlert 1s ease infinite alternate;
 }
 
-.hit-pill,
-.my-hit-pill {
+.hit-pill {
+  position: absolute;
+  top: -10px;
+  right: -8px;
   background: #ff1744;
   color: #fff;
   font-size: 12px;
   font-weight: 800;
   padding: 3px 10px;
   border-radius: 999px;
-  animation: badgePop 0.4s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.hit-pill {
-  position: absolute;
-  top: -10px;
-  right: -8px;
   border: 2px solid #fff;
+  animation: badgePop 0.4s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .center-area {
@@ -237,14 +233,7 @@
   flex-direction: column;
   gap: 10px;
   font-size: 14px;
-  min-width: 240px;
-}
-
-.last-event {
-  background: rgba(0, 0, 0, 0.28);
-  padding: 8px 12px;
-  border-radius: 8px;
-  font-size: 13px;
+  min-width: 220px;
 }
 
 .color-badge {
