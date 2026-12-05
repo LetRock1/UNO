@@ -71,7 +71,7 @@ export interface GameResult {
 
 export interface GameActionInfo {
   seq: number;
-  type: 'PLAY' | 'DRAW';
+  type: 'PLAY' | 'DRAW' | 'CATCH_UNO';
   actorUserId: string;
   actorUsername: string;
   targetUserId: string | null;
@@ -93,6 +93,7 @@ export interface GameStateView {
   direction: 1 | -1;
   currentTurnUserId: string | null;
   drawPileCount: number;
+  unoVulnerableUserId: string | null;
   lastEvent: string | null;
   lastAction: GameActionInfo | null;
   result: GameResult | null;

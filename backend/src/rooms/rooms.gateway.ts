@@ -435,6 +435,59 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
     }
   }
 
+  @SubscribeMessage('game:declare-uno')
+  handleDeclareUno(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() payload: { roomCode: string },
+  ): void {
+    const user = client.data.user as SocketUser;
+    const room = this.roomService.getRoom(payload?.roomCode || '');
+    if (!room || room.status !== 'active') {
+      client.emit('error', { code: 'GAME_ERROR', message: 'Active game not found' });
+      return;
+    }
+
+    try {
+      this.unoService.declareUno(room.roomCode, user.id);
+      room.lastEvent = `${user.username} called UNO!`;
+      this.emitGameStateToRoom(room);
+    } catch (err: any) {
+      client.emit('error', { code: 'UNO_ERROR', message: err?.message || 'Cannot call UNO' });
+    }
+  }
+
+  @SubscribeMessage('game:catch-uno')
+  handleCatchUno(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() payload: { roomCode: string; targetUserId: string },
+  ): void {
+    const user = client.data.user as SocketUser;
+    const room = this.roomService.getRoom(payload?.roomCode || '');
+    if (!room || room.status !== 'active') {
+      client.emit('error', { code: 'GAME_ERROR', message: 'Active game not found' });
+      return;
+    }
+
+    try {
+      this.unoService.catchUno(room.roomCode, user.id, payload.targetUserId);
+      const targetName = room.seats.get(payload.targetUserId)?.username || 'Player';
+      room.actionSeq += 1;
+      room.lastAction = {
+        seq: room.actionSeq,
+        type: 'CATCH_UNO',
+        actorUserId: user.id,
+        actorUsername: user.username,
+        targetUserId: payload.targetUserId,
+        targetUsername: targetName,
+        drawCount: 2,
+      };
+      room.lastEvent = `${user.username} caught ${targetName} without calling UNO! (+2 cards)`;
+      this.emitGameStateToRoom(room);
+    } catch (err: any) {
+      client.emit('error', { code: 'UNO_ERROR', message: err?.message || 'Cannot catch UNO' });
+    }
+  }
+
   @SubscribeMessage('game:rematch')
   handleRematch(
     @ConnectedSocket() client: Socket,
@@ -603,6 +656,7 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
         direction: game.direction,
         currentTurnUserId,
         drawPileCount: game.drawPile.length,
+        unoVulnerableUserId: game.unoVulnerablePlayerId,
         lastEvent: room.lastEvent,
         lastAction: room.lastAction,
         result: room.result,

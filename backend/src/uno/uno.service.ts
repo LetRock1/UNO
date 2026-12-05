@@ -28,6 +28,7 @@ export class UnoService {
       currentPlayerIndex: 0,
       direction: 1,
       activeColor: startCard.color,
+      unoVulnerablePlayerId: null,
       winnerId: null,
     };
 
@@ -75,6 +76,8 @@ export class UnoService {
       }
     }
 
+    game.unoVulnerablePlayerId = null;
+
     currentPlayer.hand.splice(cardIndex, 1);
     game.discardPile.push(card);
     game.activeColor = card.color === CardColor.WILD ? chosenColor! : card.color;
@@ -82,6 +85,10 @@ export class UnoService {
     if (currentPlayer.hand.length === 0) {
       game.winnerId = playerId;
       return { game, playedCard: card, affectedPlayerId: null };
+    }
+
+    if (currentPlayer.hand.length === 1) {
+      game.unoVulnerablePlayerId = playerId;
     }
 
     let affectedPlayerId: string | null = null;
@@ -119,6 +126,10 @@ export class UnoService {
       throw new Error('Not your turn');
     }
 
+    if (game.unoVulnerablePlayerId === playerId) {
+      game.unoVulnerablePlayerId = null;
+    }
+
     const drawnCard = this.drawFromPile(game);
     if (drawnCard) {
       currentPlayer.hand.push(drawnCard);
@@ -126,6 +137,45 @@ export class UnoService {
 
     this.advanceTurn(game, 1);
     return { game, drawnCard };
+  }
+
+  declareUno(roomCode: string, playerId: string): GameState {
+    const game = this.requireActiveGame(roomCode);
+    const player = game.players.find((p) => p.id === playerId);
+    if (!player) {
+      throw new Error('Player not in game');
+    }
+
+    if (game.unoVulnerablePlayerId === playerId) {
+      game.unoVulnerablePlayerId = null;
+      return game;
+    }
+
+    throw new Error('Can only declare UNO when down to 1 card');
+  }
+
+  catchUno(roomCode: string, catcherId: string, targetUserId: string): GameState {
+    const game = this.requireActiveGame(roomCode);
+    const catcher = game.players.find((p) => p.id === catcherId);
+    const target = game.players.find((p) => p.id === targetUserId);
+
+    if (!catcher || !target) {
+      throw new Error('Player not in game');
+    }
+
+    if (game.unoVulnerablePlayerId !== targetUserId || catcherId === targetUserId) {
+      throw new Error('No UNO violation to catch');
+    }
+
+    for (let i = 0; i < 2; i++) {
+      const card = this.drawFromPile(game);
+      if (card) {
+        target.hand.push(card);
+      }
+    }
+
+    game.unoVulnerablePlayerId = null;
+    return game;
   }
 
   removePlayer(roomCode: string, playerId: string): { game: GameState; cardsRemaining: number } {
@@ -145,6 +195,10 @@ export class UnoService {
     if (removed.hand.length > 0) {
       game.drawPile.push(...removed.hand);
       game.drawPile = this.shuffle(game.drawPile);
+    }
+
+    if (game.unoVulnerablePlayerId === playerId) {
+      game.unoVulnerablePlayerId = null;
     }
 
     if (game.players.length === 0) {

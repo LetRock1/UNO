@@ -54,6 +54,15 @@
             @if (gs.status === 'active' && gs.currentTurnUserId === opp.userId) {
               <div class="turn-pill">Playing...</div>
             }
+            @if (gs.status === 'active' && gs.unoVulnerableUserId === opp.userId) {
+              <button
+                type="button"
+                class="btn-danger catch-inline-btn"
+                (click)="catchUno(opp.userId)"
+              >
+                Catch UNO
+              </button>
+            }
           </div>
         }
       </div>
@@ -142,6 +151,19 @@
             <div class="turn-meta">
               @if (hitTargetUserId() === gs.myUserId && hitBadgeText(); as myBadge) {
                 <span class="my-hit-pill">{{ myBadge }}</span>
+              }
+              <button
+                type="button"
+                class="btn-primary"
+                [disabled]="!canDeclareUno()"
+                (click)="declareUno()"
+              >
+                UNO!
+              </button>
+              @if (vulnerableOpponent(); as target) {
+                <button type="button" class="btn-danger" (click)="catchUno(target.userId)">
+                  Catch UNO ({{ target.username }})
+                </button>
               }
               <span class="hand-count-pill">Your Hand: {{ gs.myHand.length }}</span>
             </div>

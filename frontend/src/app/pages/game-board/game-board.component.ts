@@ -59,6 +59,18 @@ export class GameBoardComponent implements OnInit, OnDestroy {
     return gs.players.find((p) => p.userId === gs.currentTurnUserId)?.username ?? 'Player';
   });
 
+  readonly canDeclareUno = computed(() => {
+    const gs = this.gameState();
+    return Boolean(gs && gs.status === 'active' && gs.unoVulnerableUserId === gs.myUserId);
+  });
+
+  readonly vulnerableOpponent = computed(() => {
+    const gs = this.gameState();
+    if (!gs || gs.status !== 'active' || !gs.unoVulnerableUserId) return null;
+    if (gs.unoVulnerableUserId === gs.myUserId) return null;
+    return gs.players.find((p) => p.userId === gs.unoVulnerableUserId) ?? null;
+  });
+
   readonly hasVotedRematch = computed(() => {
     const gs = this.gameState();
     if (!gs) return false;
@@ -160,7 +172,13 @@ export class GameBoardComponent implements OnInit, OnDestroy {
     let banner: ActionBanner | null = null;
     let badge: string | null = null;
 
-    if (action.type === 'DRAW' && action.drawCount) {
+    if (action.type === 'CATCH_UNO') {
+      banner = {
+        text: `${action.actorUserId === myUserId ? 'You' : action.actorUsername} caught ${targetLabel} without UNO! (+2)`,
+        tone: 'penalty',
+      };
+      badge = '+2';
+    } else if (action.type === 'DRAW' && action.drawCount) {
       banner = {
         text: `${action.actorUserId === myUserId ? 'You' : action.actorUsername} drew a card`,
         tone: 'draw',
@@ -253,6 +271,14 @@ export class GameBoardComponent implements OnInit, OnDestroy {
     if (!this.isMyTurn()) return;
     this.pendingWildCardId.set(null);
     this.socketService.drawCard(this.roomCode);
+  }
+
+  declareUno(): void {
+    this.socketService.declareUno(this.roomCode);
+  }
+
+  catchUno(targetUserId: string): void {
+    this.socketService.catchUno(this.roomCode, targetUserId);
   }
 
   voteRematch(): void {

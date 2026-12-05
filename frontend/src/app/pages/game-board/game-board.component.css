@@ -102,6 +102,12 @@
   border-radius: 999px;
 }
 
+.catch-inline-btn {
+  margin-top: 6px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
 .hit-pill,
 .my-hit-pill {
   background: #ff1744;
