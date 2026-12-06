@@ -24,6 +24,7 @@ export class GameBoardComponent implements OnInit, OnDestroy {
 
   roomCode = '';
   readonly pendingWildCardId = signal<string | null>(null);
+  readonly showLeaveConfirm = signal(false);
   readonly joinError = signal<string | null>(null);
   readonly wildColors: CardColor[] = ['RED', 'YELLOW', 'GREEN', 'BLUE'];
 
@@ -93,6 +94,17 @@ export class GameBoardComponent implements OnInit, OnDestroy {
     return gs.rematchVotes.includes(gs.myUserId);
   });
 
+  readonly leaveWarningMessage = computed(() => {
+    const gs = this.gameState();
+    if (!gs || gs.status !== 'active') return '';
+    const others = gs.players.filter((p) => p.userId !== gs.myUserId);
+    if (others.length <= 1) {
+      const oppName = others[0]?.username || 'your opponent';
+      return `If you leave now, you will forfeit the match and ${oppName} will win immediately.`;
+    }
+    return `If you leave now, you will forfeit your hand and drop out of this ${gs.players.length}-player match. The remaining players will continue without you.`;
+  });
+
   constructor() {
     effect(() => {
       const gs = this.gameState();
@@ -100,6 +112,7 @@ export class GameBoardComponent implements OnInit, OnDestroy {
 
       if (gs.status === 'finished') {
         this.pendingWildCardId.set(null);
+        this.showLeaveConfirm.set(false);
       }
 
       // Fresh match or rematch: trigger one-by-one card dealing animation
@@ -334,6 +347,20 @@ export class GameBoardComponent implements OnInit, OnDestroy {
   }
 
   leaveRoom(): void {
+    const gs = this.gameState();
+    if (gs?.status === 'active') {
+      this.showLeaveConfirm.set(true);
+      return;
+    }
+    this.confirmLeaveRoom();
+  }
+
+  cancelLeaveRoom(): void {
+    this.showLeaveConfirm.set(false);
+  }
+
+  confirmLeaveRoom(): void {
+    this.showLeaveConfirm.set(false);
     this.socketService.leaveRoom(this.roomCode);
     this.authService.clearActiveRoom();
     void this.router.navigate(['/home']);

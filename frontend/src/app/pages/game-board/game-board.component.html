@@ -51,18 +51,19 @@
               }
             </div>
 
-            @if (gs.status === 'active' && gs.currentTurnUserId === opp.userId) {
-              <div class="turn-pill">Turn</div>
-            }
-            @if (isOpponentVulnerable(opp.userId)) {
-              <button
-                type="button"
-                class="btn-danger catch-inline-btn"
-                (click)="catchUno(opp.userId)"
-              >
-                Catch UNO!
-              </button>
-            }
+            <div class="opp-footer">
+              @if (isOpponentVulnerable(opp.userId)) {
+                <button
+                  type="button"
+                  class="btn-danger catch-inline-btn"
+                  (click)="catchUno(opp.userId)"
+                >
+                  Catch UNO!
+                </button>
+              } @else if (gs.status === 'active' && gs.currentTurnUserId === opp.userId) {
+                <span class="turn-pill">Turn</span>
+              }
+            </div>
           </div>
         }
       </div>
@@ -180,22 +181,6 @@
             </div>
           </div>
 
-          @if (pendingWildCardId()) {
-            <div class="wild-picker">
-              <strong>Choose Wild Color:</strong>
-              @for (color of wildColors; track color) {
-                <button
-                  type="button"
-                  class="color-pick-btn badge-{{ color }}"
-                  (click)="chooseWildColor(color)"
-                >
-                  {{ color }}
-                </button>
-              }
-              <button type="button" (click)="cancelWildColor()">Cancel</button>
-            </div>
-          }
-
           <div class="hand-row">
             @for (card of gs.myHand; track card.id) {
               <button
@@ -214,6 +199,43 @@
                 <span class="card-value">{{ formatCardValue(card.value) }}</span>
               </button>
             }
+          </div>
+        </div>
+      }
+
+      <!-- Floating Wild Color Picker Overlay (zero layout shift!) -->
+      @if (pendingWildCardId()) {
+        <div class="modal-backdrop">
+          <div class="modal-card">
+            <h3>Choose Wild Color</h3>
+            <div class="wild-options">
+              @for (color of wildColors; track color) {
+                <button
+                  type="button"
+                  class="color-pick-btn badge-{{ color }}"
+                  (click)="chooseWildColor(color)"
+                >
+                  {{ color }}
+                </button>
+              }
+            </div>
+            <button type="button" (click)="cancelWildColor()">Cancel</button>
+          </div>
+        </div>
+      }
+
+      <!-- Leave Match Warning Modal -->
+      @if (showLeaveConfirm()) {
+        <div class="modal-backdrop">
+          <div class="modal-card">
+            <h3>Leave Active Match?</h3>
+            <p class="modal-text">{{ leaveWarningMessage() }}</p>
+            <div class="modal-actions">
+              <button type="button" (click)="cancelLeaveRoom()">Stay in Game</button>
+              <button type="button" class="btn-danger" (click)="confirmLeaveRoom()">
+                Leave &amp; Forfeit
+              </button>
+            </div>
           </div>
         </div>
       }

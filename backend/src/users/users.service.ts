@@ -104,7 +104,7 @@ export class UsersService {
           model: Game,
           as: 'game',
           required: true,
-          where: { status: 'completed' },
+          where: { status: { [Op.in]: ['completed', 'forfeit'] } },
           attributes: [],
         },
       ],
