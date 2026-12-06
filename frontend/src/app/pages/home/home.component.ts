@@ -1,76 +1,45 @@
 import { Component, inject, signal } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import {
+  FormBuilder,
+  FormControl,
+  FormGroup,
+  ReactiveFormsModule,
+  Validators,
+} from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { AuthService } from '../../services/auth.service';
-import { SocketService } from '../../services/socket.service';
+import { AuthService } from '@app/services/auth.service';
+import { SocketService } from '@app/services/socket.service';
+import { extractHttpErrorMessage } from '@app/utils/error.util';
 
+interface JoinRoomFormControls {
+  roomCode: FormControl<string>;
+}
+
+/**
+ * Landing page after login allowing players to create or join a UNO room.
+ */
 @Component({
   selector: 'app-home',
-  standalone: true,
   imports: [ReactiveFormsModule, RouterLink],
-  template: `
-    <div class="top-nav">
-      <strong>UNO Multiplayer</strong>
-      <div class="nav-links">
-        <span>Signed in as <strong>{{ authService.currentUser()?.username }}</strong></span>
-        <a routerLink="/history">History</a>
-        <a routerLink="/stats">Stats</a>
-        <button type="button" (click)="logout()">Logout</button>
-      </div>
-    </div>
-
-    <div class="page-container">
-      @if (errorMessage()) {
-        <div class="error-banner">
-          <span>{{ errorMessage() }}</span>
-          <button type="button" (click)="errorMessage.set(null)">Dismiss</button>
-        </div>
-      }
-
-      <div class="card-box">
-        <h3>Create a Room</h3>
-        <p>Start a new UNO lobby and share the 6-character room code with friends.</p>
-        <button
-          type="button"
-          class="btn-primary"
-          [disabled]="creating()"
-          (click)="createRoom()"
-        >
-          {{ creating() ? 'Creating...' : 'Create Room' }}
-        </button>
-      </div>
-
-      <div class="card-box">
-        <h3>Join a Room</h3>
-        <form [formGroup]="joinForm" (ngSubmit)="joinRoom()" style="display: flex; gap: 10px;">
-          <input
-            type="text"
-            formControlName="roomCode"
-            placeholder="Enter 6-char room code"
-            maxlength="6"
-            style="padding: 8px 10px; border: 1px solid #c4c9d0; border-radius: 4px; text-transform: uppercase; width: 220px;"
-          />
-          <button type="submit" class="btn-success" [disabled]="joining() || joinForm.invalid">
-            {{ joining() ? 'Joining...' : 'Join Room' }}
-          </button>
-        </form>
-      </div>
-    </div>
-  `,
+  templateUrl: './home.component.html',
+  styleUrl: './home.component.scss',
 })
 export class HomeComponent {
   readonly authService = inject(AuthService);
-  private readonly socketService = inject(SocketService);
-  private readonly router = inject(Router);
-  private readonly fb = inject(FormBuilder);
-
   readonly creating = signal(false);
-  readonly joining = signal(false);
   readonly errorMessage = signal<string | null>(null);
+  readonly joinForm: FormGroup<JoinRoomFormControls>;
+  readonly joining = signal(false);
 
-  readonly joinForm = this.fb.nonNullable.group({
-    roomCode: ['', [Validators.required, Validators.minLength(6), Validators.maxLength(6)]],
-  });
+  private readonly fb = inject(FormBuilder);
+  private readonly router = inject(Router);
+  private readonly socketService = inject(SocketService);
+
+  constructor() {
+    this.joinForm = this.fb.nonNullable.group({
+      roomCode: ['', [Validators.required, Validators.minLength(6), Validators.maxLength(6)]],
+    });
+  }
 
   async createRoom(): Promise<void> {
     if (this.creating()) return;
@@ -80,8 +49,8 @@ export class HomeComponent {
     try {
       const { roomCode } = await this.authService.createRoom();
       await this.router.navigate(['/lobby', roomCode]);
-    } catch (err: any) {
-      this.errorMessage.set(err?.error?.message || 'Could not create room');
+    } catch (err: unknown) {
+      this.errorMessage.set(extractHttpErrorMessage(err, 'Could not create room'));
     } finally {
       this.creating.set(false);
     }

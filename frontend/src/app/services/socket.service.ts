@@ -1,7 +1,7 @@
 import { Injectable, signal } from '@angular/core';
 import { io, Socket } from 'socket.io-client';
-import { environment } from '../../environments/environment';
-import { CardColor, GameStateView, LobbyState } from '../models/uno.models';
+import { CardColor, GameStateView, LobbyState } from '@app/models/uno.models';
+import { environment } from '@env/environment';
 
 export interface JoinRoomAck {
   ok: boolean;
@@ -11,14 +11,14 @@ export interface JoinRoomAck {
 
 @Injectable({ providedIn: 'root' })
 export class SocketService {
-  private socket: Socket | null = null;
-  private activeRoomCode: string | null = null;
-
+  readonly closedReason = signal<string | null>(null);
   readonly connected = signal(false);
-  readonly lobbyState = signal<LobbyState | null>(null);
   readonly gameState = signal<GameStateView | null>(null);
   readonly lastError = signal<string | null>(null);
-  readonly closedReason = signal<string | null>(null);
+  readonly lobbyState = signal<LobbyState | null>(null);
+
+  private activeRoomCode: string | null = null;
+  private socket: Socket | null = null;
 
   connect(): void {
     if (this.socket?.connected) {
@@ -34,7 +34,6 @@ export class SocketService {
         },
       });
 
-      
       this.socket.on('connect', () => {
         this.connected.set(true);
         if (this.activeRoomCode) {

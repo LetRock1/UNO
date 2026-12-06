@@ -1,15 +1,21 @@
-import { Body, Controller, Post, Res } from '@nestjs/common';
-import { AuthService } from './auth.service';
+import { Body, Controller, HttpCode, HttpStatus, Post, Res } from '@nestjs/common';
+import type { CookieOptions, Response } from 'express';
+import { AuthService, LoginResult, RegisterResult } from './auth.service';
 
-const isProd = process.env.NODE_ENV === 'production';
+const IS_PROD = process.env.NODE_ENV === 'production';
 
-const COOKIE_OPTIONS = {
+const COOKIE_OPTIONS: CookieOptions = {
   httpOnly: true,
-  sameSite: (isProd ? 'none' : 'lax') as 'none' | 'lax',
-  secure: isProd,
+  sameSite: IS_PROD ? 'none' : 'lax',
+  secure: IS_PROD,
   path: '/',
   maxAge: 7 * 24 * 60 * 60 * 1000,
 };
+
+interface AuthCredentialsBody {
+  username: string;
+  password: string;
+}
 
 @Controller('api/auth')
 export class AuthController {
@@ -17,19 +23,20 @@ export class AuthController {
 
   @Post('register')
   async register(
-    @Body() body: { username: string; password: string },
-    @Res({ passthrough: true }) res: any,
-  ) {
+    @Body() body: AuthCredentialsBody,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<RegisterResult> {
     const { token, user } = await this.authService.register(body?.username, body?.password);
     res.cookie('access_token', token, COOKIE_OPTIONS);
     return { user, token };
   }
 
   @Post('login')
+  @HttpCode(HttpStatus.OK)
   async login(
-    @Body() body: { username: string; password: string },
-    @Res({ passthrough: true }) res: any,
-  ) {
+    @Body() body: AuthCredentialsBody,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<LoginResult> {
     const { token, user, activeRoom } = await this.authService.login(
       body?.username,
       body?.password,
@@ -39,11 +46,12 @@ export class AuthController {
   }
 
   @Post('logout')
-  logout(@Res({ passthrough: true }) res: any) {
+  @HttpCode(HttpStatus.OK)
+  logout(@Res({ passthrough: true }) res: Response): { ok: boolean } {
     res.clearCookie('access_token', {
       httpOnly: true,
-      sameSite: isProd ? 'none' : 'lax',
-      secure: isProd,
+      sameSite: IS_PROD ? 'none' : 'lax',
+      secure: IS_PROD,
       path: '/',
     });
     return { ok: true };

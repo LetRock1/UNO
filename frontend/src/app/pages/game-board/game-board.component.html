@@ -1,22 +1,24 @@
-<div class="top-nav">
+<header class="top-nav">
   <strong>UNO · Room {{ roomCode }}</strong>
-  <div class="nav-links">
-    <span>Signed in as <strong>{{ authService.currentUser()?.username }}</strong></span>
+  <nav class="nav-links" aria-label="Game actions">
+    <span
+      >Signed in as <strong>{{ authService.currentUser()?.username }}</strong></span
+    >
     <button type="button" (click)="logout()">Logout</button>
     <button type="button" class="btn-danger" (click)="leaveRoom()">Leave Room</button>
-  </div>
-</div>
+  </nav>
+</header>
 
-<div class="game-page">
+<main class="game-page">
   @if (joinError()) {
-    <div class="error-banner">
+    <div class="error-banner" role="alert" aria-live="polite">
       <span>{{ joinError() }}</span>
       <button type="button" (click)="goHome()">Back to Home</button>
     </div>
   }
 
   @if (socketService.lastError()) {
-    <div class="error-banner">
+    <div class="error-banner" role="alert" aria-live="polite">
       <span>{{ socketService.lastError() }}</span>
       <button type="button" (click)="socketService.clearError()">Dismiss</button>
     </div>
@@ -24,8 +26,7 @@
 
   @if (gameState(); as gs) {
     <div class="felt-table">
-      <!-- Opponents Strip -->
-      <div class="opponents-row">
+      <section class="opponents-row" aria-label="Opponents">
         @for (opp of opponents(); track opp.userId) {
           <div
             class="opponent-badge"
@@ -38,12 +39,17 @@
             }
 
             <div class="opp-header">
-              <span class="opp-avatar">{{ (opp.username.charAt(0) || 'P').toUpperCase() }}</span>
+              <span class="opp-avatar" aria-hidden="true">{{
+                (opp.username.charAt(0) || 'P').toUpperCase()
+              }}</span>
               <span class="opp-name">{{ opp.username }}</span>
             </div>
 
             <div class="opp-meta">
-              <span class="opp-cards" [class.last-card]="gs.status === 'active' && opp.cardCount === 1">
+              <span
+                class="opp-cards"
+                [class.last-card]="gs.status === 'active' && opp.cardCount === 1"
+              >
                 {{ opp.cardCount }} {{ opp.cardCount === 1 ? 'card' : 'cards' }}
               </span>
               @if (!opp.connected) {
@@ -57,6 +63,7 @@
                   type="button"
                   class="btn-danger catch-inline-btn"
                   (click)="catchUno(opp.userId)"
+                  [attr.aria-label]="'Catch ' + opp.username + ' without UNO'"
                 >
                   Catch UNO!
                 </button>
@@ -66,11 +73,10 @@
             </div>
           </div>
         }
-      </div>
+      </section>
 
-      <!-- Center Table -->
-      <div class="center-area">
-        <div class="callout-slot">
+      <section class="center-area" aria-label="Play table">
+        <div class="callout-slot" aria-live="polite">
           @if (actionBanner(); as banner) {
             @for (bKey of [banner.seq]; track bKey) {
               <div class="action-callout tone-{{ banner.tone }}">
@@ -89,6 +95,7 @@
               [class.dealing-deck]="dealingCards()"
               [disabled]="!isMyTurn() || canPassTurn()"
               (click)="drawCard()"
+              [attr.aria-label]="'Draw card (' + gs.drawPileCount + ' remaining)'"
             >
               <span class="deck-emblem">UNO</span>
               <span class="pile-title">DRAW</span>
@@ -99,7 +106,14 @@
           <div class="pile-box">
             @if (gs.topDiscard; as top) {
               @for (dKey of [discardAnimKey()]; track dKey) {
-                <div class="uno-card card-{{ top.color }} discard-ring-{{ gs.activeColor }} discard-pop">
+                <div
+                  class="uno-card card-{{ top.color }} discard-ring-{{
+                    gs.activeColor
+                  }} discard-pop"
+                  [attr.aria-label]="
+                    'Top discard card: ' + top.color + ' ' + formatCardValue(top.value)
+                  "
+                >
                   <span class="card-value">{{ formatCardValue(top.value) }}</span>
                 </div>
               }
@@ -117,11 +131,10 @@
             </div>
           </div>
         </div>
-      </div>
+      </section>
 
-      <!-- Game Over OR Hand Dock -->
       @if (gs.status === 'finished' && gs.result; as res) {
-        <div class="game-over-panel">
+        <section class="game-over-panel" aria-live="polite">
           <h2>Game Over</h2>
           <p class="winner-line">
             Winner: <strong>{{ res.winnerUsername }}</strong>
@@ -143,13 +156,14 @@
             </button>
             <button type="button" (click)="leaveRoom()">Return Home</button>
           </div>
-        </div>
+        </section>
       } @else {
-        <div class="hand-dock">
+        <section class="hand-dock" aria-label="Your hand">
           <div
             class="turn-bar"
             [class.my-turn]="isMyTurn()"
             [class.hit-shake]="hitTargetUserId() === gs.myUserId"
+            aria-live="polite"
           >
             <span class="turn-status">
               {{
@@ -192,6 +206,7 @@
                 [style.--deal-idx]="$index"
                 [disabled]="!isCardPlayable(card)"
                 (click)="onCardClick(card)"
+                [attr.aria-label]="card.color + ' ' + formatCardValue(card.value)"
               >
                 @if (isNewCard(card.id)) {
                   <span class="new-badge">NEW</span>
@@ -200,14 +215,18 @@
               </button>
             }
           </div>
-        </div>
+        </section>
       }
 
-      <!-- Floating Wild Color Picker Overlay (zero layout shift!) -->
       @if (pendingWildCardId()) {
         <div class="modal-backdrop">
-          <div class="modal-card">
-            <h3>Choose Wild Color</h3>
+          <div
+            class="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="wild-modal-title"
+          >
+            <h3 id="wild-modal-title">Choose Wild Color</h3>
             <div class="wild-options">
               @for (color of wildColors; track color) {
                 <button
@@ -224,11 +243,15 @@
         </div>
       }
 
-      <!-- Leave Match Warning Modal -->
       @if (showLeaveConfirm()) {
         <div class="modal-backdrop">
-          <div class="modal-card">
-            <h3>Leave Active Match?</h3>
+          <div
+            class="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="leave-modal-title"
+          >
+            <h3 id="leave-modal-title">Leave Active Match?</h3>
             <p class="modal-text">{{ leaveWarningMessage() }}</p>
             <div class="modal-actions">
               <button type="button" (click)="cancelLeaveRoom()">Stay in Game</button>
@@ -241,6 +264,6 @@
       }
     </div>
   } @else if (!joinError()) {
-    <div class="card-box">Loading game...</div>
+    <div class="card-box" aria-live="polite">Loading game...</div>
   }
-</div>
+</main>

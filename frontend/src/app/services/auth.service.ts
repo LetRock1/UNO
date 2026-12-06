@@ -1,24 +1,35 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { environment } from '../../environments/environment';
-import { ActiveRoom, AuthResponse, GameHistoryItem, User, UserStats } from '../models/uno.models';
-import { SocketService } from './socket.service';
+import {
+  ActiveRoom,
+  AuthResponse,
+  PaginatedHistoryResponse,
+  User,
+  UserStats,
+} from '@app/models/uno.models';
+import { LoggerService } from '@app/services/logger.service';
+import { SocketService } from '@app/services/socket.service';
+import { environment } from '@env/environment';
 
 const API_BASE = `${environment.apiUrl}/api`;
+const ACCESS_TOKEN_KEY = 'access_token';
 
+/**
+ * Manages user authentication, session restoration, and authenticated REST calls.
+ */
 @Injectable({ providedIn: 'root' })
 export class AuthService {
-  private readonly http = inject(HttpClient);
-  private readonly router = inject(Router);
-  private readonly socketService = inject(SocketService);
-
-  readonly currentUser = signal<User | null>(null);
   readonly activeRoom = signal<ActiveRoom | null>(null);
+  readonly currentUser = signal<User | null>(null);
   readonly initialized = signal(false);
 
   private hydratePromise: Promise<User | null> | null = null;
+  private readonly http = inject(HttpClient);
+  private readonly logger = inject(LoggerService);
+  private readonly router = inject(Router);
+  private readonly socketService = inject(SocketService);
 
   async hydrate(): Promise<User | null> {
     if (this.initialized()) {
@@ -37,7 +48,7 @@ export class AuthService {
         return res.user;
       })
       .catch(() => {
-        sessionStorage.removeItem('access_token');
+        sessionStorage.removeItem(ACCESS_TOKEN_KEY);
         this.currentUser.set(null);
         this.activeRoom.set(null);
         this.initialized.set(true);
@@ -58,7 +69,7 @@ export class AuthService {
       }),
     );
     if (res.token) {
-      sessionStorage.setItem('access_token', res.token);
+      sessionStorage.setItem(ACCESS_TOKEN_KEY, res.token);
     }
     this.currentUser.set(res.user);
     this.activeRoom.set(null);
@@ -75,7 +86,7 @@ export class AuthService {
       }),
     );
     if (res.token) {
-      sessionStorage.setItem('access_token', res.token);
+      sessionStorage.setItem(ACCESS_TOKEN_KEY, res.token);
     }
     this.currentUser.set(res.user);
     this.activeRoom.set(res.activeRoom);
@@ -87,10 +98,10 @@ export class AuthService {
   async logout(): Promise<void> {
     try {
       await firstValueFrom(this.http.post<{ ok: boolean }>(`${API_BASE}/auth/logout`, {}));
-    } catch {
-      
+    } catch (err: unknown) {
+      this.logger.warn('AuthService', 'Server logout failed during local cleanup', err);
     }
-    sessionStorage.removeItem('access_token');
+    sessionStorage.removeItem(ACCESS_TOKEN_KEY);
     this.currentUser.set(null);
     this.activeRoom.set(null);
     this.socketService.disconnect();
@@ -105,8 +116,11 @@ export class AuthService {
     return firstValueFrom(this.http.post<{ roomCode: string }>(`${API_BASE}/rooms`, {}));
   }
 
-  getHistory(): Promise<GameHistoryItem[]> {
-    return firstValueFrom(this.http.get<GameHistoryItem[]>(`${API_BASE}/users/me/history`));
+  getHistory(page: number = 1, limit: number = 20): Promise<PaginatedHistoryResponse> {
+    const params = new HttpParams().set('page', page).set('limit', limit);
+    return firstValueFrom(
+      this.http.get<PaginatedHistoryResponse>(`${API_BASE}/users/me/history`, { params }),
+    );
   }
 
   getStats(): Promise<UserStats> {

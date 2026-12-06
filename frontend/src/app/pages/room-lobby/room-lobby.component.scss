@@ -1,0 +1,30 @@
+@use 'colors' as *;
+@use 'variables' as *;
+
+.lobby-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: $space-sm;
+}
+
+.lobby-title {
+  margin: 0;
+}
+
+.lobby-subtitle {
+  margin: $space-xs 0 0;
+  color: $color-text-secondary;
+  font-size: $font-size-base;
+}
+
+.players-heading {
+  margin-top: 0;
+}
+
+.lobby-actions {
+  margin-top: $space-lg;
+  display: flex;
+  gap: $space-sm;
+}

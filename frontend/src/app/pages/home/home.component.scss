@@ -1,0 +1,17 @@
+@use 'colors' as *;
+@use 'variables' as *;
+
+.join-form {
+  display: flex;
+  gap: $space-sm;
+  align-items: center;
+}
+
+.room-code-input {
+  padding: $space-sm $space-md;
+  border: 1px solid $color-border-strong;
+  border-radius: $radius-sm;
+  text-transform: uppercase;
+  width: 220px;
+  font-size: $font-size-base;
+}

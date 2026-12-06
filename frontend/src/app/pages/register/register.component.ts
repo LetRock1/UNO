@@ -1,56 +1,43 @@
 import { Component, inject, signal } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import {
+  FormBuilder,
+  FormControl,
+  FormGroup,
+  ReactiveFormsModule,
+  Validators,
+} from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { AuthService } from '../../services/auth.service';
+import { AuthService } from '@app/services/auth.service';
+import { extractHttpErrorMessage } from '@app/utils/error.util';
 
+interface RegisterFormControls {
+  username: FormControl<string>;
+  password: FormControl<string>;
+}
+
+/**
+ * Registers new UNO player accounts and navigates to the home lobby screen.
+ */
 @Component({
   selector: 'app-register',
-  standalone: true,
   imports: [ReactiveFormsModule, RouterLink],
-  template: `
-    <div class="auth-box">
-      <h2>Create UNO Account</h2>
-      <form [formGroup]="form" (ngSubmit)="onSubmit()">
-        <div class="form-group">
-          <label for="username">Username (3-30 chars, letters/numbers/_)</label>
-          <input id="username" type="text" formControlName="username" autocomplete="username" />
-        </div>
-        <div class="form-group">
-          <label for="password">Password (min 6 chars)</label>
-          <input
-            id="password"
-            type="password"
-            formControlName="password"
-            autocomplete="new-password"
-          />
-        </div>
-        @if (errorMessage()) {
-          <div class="error-text">{{ errorMessage() }}</div>
-        }
-        <div style="margin-top: 16px;">
-          <button type="submit" class="btn-primary" [disabled]="loading() || form.invalid">
-            {{ loading() ? 'Creating account...' : 'Register' }}
-          </button>
-        </div>
-      </form>
-      <p style="margin-top: 16px; font-size: 14px;">
-        Already registered? <a routerLink="/login">Login</a>
-      </p>
-    </div>
-  `,
+  templateUrl: './register.component.html',
 })
 export class RegisterComponent {
-  private readonly fb = inject(FormBuilder);
+  readonly errorMessage = signal<string | null>(null);
+  readonly form: FormGroup<RegisterFormControls>;
+  readonly loading = signal(false);
+
   private readonly authService = inject(AuthService);
+  private readonly fb = inject(FormBuilder);
   private readonly router = inject(Router);
 
-  readonly loading = signal(false);
-  readonly errorMessage = signal<string | null>(null);
-
-  readonly form = this.fb.nonNullable.group({
-    username: ['', [Validators.required, Validators.minLength(3), Validators.maxLength(30)]],
-    password: ['', [Validators.required, Validators.minLength(6)]],
-  });
+  constructor() {
+    this.form = this.fb.nonNullable.group({
+      username: ['', [Validators.required, Validators.minLength(3), Validators.maxLength(30)]],
+      password: ['', [Validators.required, Validators.minLength(6)]],
+    });
+  }
 
   async onSubmit(): Promise<void> {
     if (this.form.invalid || this.loading()) return;
@@ -61,8 +48,8 @@ export class RegisterComponent {
     try {
       await this.authService.register(username, password);
       await this.router.navigate(['/home']);
-    } catch (err: any) {
-      this.errorMessage.set(err?.error?.message || 'Registration failed');
+    } catch (err: unknown) {
+      this.errorMessage.set(extractHttpErrorMessage(err, 'Registration failed'));
     } finally {
       this.loading.set(false);
     }

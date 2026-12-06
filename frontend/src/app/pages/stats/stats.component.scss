@@ -1,0 +1,27 @@
+@use 'colors' as *;
+@use 'variables' as *;
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: $space-md;
+}
+
+.stat-label {
+  font-size: $font-size-sm;
+  color: $color-text-secondary;
+}
+
+.stat-value {
+  font-size: $font-size-xl;
+  font-weight: 700;
+  margin-top: $space-xs;
+}
+
+.stat-won {
+  color: $color-success;
+}
+
+.stat-lost {
+  color: $color-danger;
+}

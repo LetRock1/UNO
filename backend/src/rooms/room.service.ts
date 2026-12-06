@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Sequelize } from 'sequelize';
 import { SEQUELIZE_TOKEN } from '../db/database.module';
 import { GamePlayer } from '../db/models/game-player.model';
@@ -57,7 +57,8 @@ export interface RoomSession {
 
 @Injectable()
 export class RoomService {
-  private rooms = new Map<string, RoomSession>();
+  private readonly logger = new Logger(RoomService.name);
+  private readonly rooms = new Map<string, RoomSession>();
 
   constructor(
     private readonly unoService: UnoService,
@@ -111,7 +112,9 @@ export class RoomService {
     return this.rooms.get(roomCode.toUpperCase());
   }
 
-  findActiveRoomByUserId(userId: string): { roomCode: string; status: 'waiting' | 'active' } | null {
+  findActiveRoomByUserId(
+    userId: string,
+  ): { roomCode: string; status: 'waiting' | 'active' } | null {
     for (const room of this.rooms.values()) {
       if ((room.status === 'waiting' || room.status === 'active') && room.seats.has(userId)) {
         return { roomCode: room.roomCode, status: room.status };
@@ -182,7 +185,10 @@ export class RoomService {
 
     const finishedAt = new Date();
     const startedAt = room.startedAt ?? finishedAt;
-    const durationSeconds = Math.max(0, Math.round((finishedAt.getTime() - startedAt.getTime()) / 1000));
+    const durationSeconds = Math.max(
+      0,
+      Math.round((finishedAt.getTime() - startedAt.getTime()) / 1000),
+    );
 
     room.status = 'finished';
     if (status === 'cancelled') {
@@ -226,11 +232,7 @@ export class RoomService {
             game_id: createdGame.id,
             user_id: player.id,
             result:
-              status === 'cancelled'
-                ? 'cancelled'
-                : player.id === game.winnerId
-                  ? 'won'
-                  : 'lost',
+              status === 'cancelled' ? 'cancelled' : player.id === game.winnerId ? 'won' : 'lost',
             cards_remaining: player.hand.length,
           });
         }
@@ -248,8 +250,8 @@ export class RoomService {
 
         await GamePlayer.bulkCreate(playerRows, { transaction });
       });
-    } catch (err) {
-      console.error('Failed to persist match:', err);
+    } catch (err: unknown) {
+      this.logger.error('Failed to persist match', err instanceof Error ? err.stack : String(err));
     }
   }
 

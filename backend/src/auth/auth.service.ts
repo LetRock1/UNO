@@ -10,6 +10,26 @@ import { col, fn, where } from 'sequelize';
 import { User } from '../db/models/user.model';
 import { RoomService } from '../rooms/room.service';
 
+export interface AuthUserDto {
+  id: string;
+  username: string;
+  createdAt: Date;
+}
+
+export interface RegisterResult {
+  token: string;
+  user: AuthUserDto;
+}
+
+export interface LoginResult {
+  token: string;
+  user: AuthUserDto;
+  activeRoom: { roomCode: string; status: 'waiting' | 'active' } | null;
+}
+
+/**
+ * Provides password hashing, credential verification, and JWT issuance.
+ */
 @Injectable()
 export class AuthService {
   constructor(
@@ -17,7 +37,7 @@ export class AuthService {
     private readonly roomService: RoomService,
   ) {}
 
-  async register(rawUsername: string, rawPassword: string) {
+  async register(rawUsername: string, rawPassword: string): Promise<RegisterResult> {
     const username = (rawUsername || '').trim();
     const password = rawPassword || '';
 
@@ -52,7 +72,7 @@ export class AuthService {
     };
   }
 
-  async login(rawUsername: string, rawPassword: string) {
+  async login(rawUsername: string, rawPassword: string): Promise<LoginResult> {
     const username = (rawUsername || '').trim();
     const password = rawPassword || '';
 

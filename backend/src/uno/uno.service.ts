@@ -249,7 +249,7 @@ export class UnoService {
       game.currentPlayerIndex = 0;
     }
 
-  if (game.players.length === 1) {
+    if (game.players.length === 1) {
       game.winnerId = game.players[0].id;
     }
 
@@ -269,16 +269,15 @@ export class UnoService {
 
   private isPlayable(card: Card, topDiscard: Card, activeColor: CardColor): boolean {
     return (
-      card.color === CardColor.WILD ||
-      card.color === activeColor ||
-      card.value === topDiscard.value
+      card.color === CardColor.WILD || card.color === activeColor || card.value === topDiscard.value
     );
   }
 
   private advanceTurn(game: GameState, steps: number): void {
     const len = game.players.length;
     if (len === 0) return;
-    game.currentPlayerIndex = (((game.currentPlayerIndex + game.direction * steps) % len) + len) % len;
+    game.currentPlayerIndex =
+      (((game.currentPlayerIndex + game.direction * steps) % len) + len) % len;
   }
 
   private getNextPlayerId(game: GameState): string | null {
@@ -303,7 +302,7 @@ export class UnoService {
     return target.id;
   }
 
-private drawFromPile(game: GameState): Card | null {
+  private drawFromPile(game: GameState): Card | null {
     if (game.drawPile.length === 0) {
       if (game.discardPile.length <= 1) {
         return null;
@@ -315,11 +314,11 @@ private drawFromPile(game: GameState): Card | null {
     }
 
     const card = game.drawPile.pop();
-if (card !== undefined && card !== null) {
-  return card;
-} else {
-  return null;
-}
+    if (card !== undefined && card !== null) {
+      return card;
+    } else {
+      return null;
+    }
   }
 
   private buildDeck(): Card[] {
@@ -349,7 +348,11 @@ if (card !== undefined && card !== null) {
     }
 
     for (let i = 0; i < 4; i++) {
-      deck.push({ id: `WILD_${CardValue.WILD}_${i}`, color: CardColor.WILD, value: CardValue.WILD });
+      deck.push({
+        id: `WILD_${CardValue.WILD}_${i}`,
+        color: CardColor.WILD,
+        value: CardValue.WILD,
+      });
       deck.push({
         id: `WILD_${CardValue.WILD_DRAW_FOUR}_${i}`,
         color: CardColor.WILD,
@@ -361,7 +364,7 @@ if (card !== undefined && card !== null) {
   }
 
   private shuffle(cards: Card[]): Card[] {
-  const copy = [...cards];
+    const copy = [...cards];
     for (let i = copy.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [copy[i], copy[j]] = [copy[j], copy[i]];

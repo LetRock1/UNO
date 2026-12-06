@@ -9,6 +9,7 @@ import {
   WebSocketServer,
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
+import { extractErrorMessage } from '../common/error.util';
 import { UnoService } from '../uno/uno.service';
 import { CardColor, CardValue } from '../uno/uno.types';
 import { RoomSeat, RoomService, RoomSession } from './room.service';
@@ -132,7 +133,7 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
   handleJoinRoom(
     @ConnectedSocket() client: Socket,
     @MessageBody() payload: { roomCode: string },
-  ) {
+  ): { ok: boolean; status?: RoomSession['status']; message?: string } {
     const user = client.data.user as SocketUser;
     const roomCode = payload?.roomCode?.trim().toUpperCase();
     if (!roomCode) {
@@ -149,7 +150,7 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
       this.roomService.clearSeatTimers(existingSeat);
       existingSeat.socketId = client.id;
       existingSeat.connected = true;
-      client.join(room.roomCode);
+      void client.join(room.roomCode);
 
       if (room.status === 'waiting') {
         this.emitLobbyState(room);
@@ -183,7 +184,7 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
     };
 
     room.seats.set(user.id, newSeat);
-    client.join(room.roomCode);
+    void client.join(room.roomCode);
     this.emitLobbyState(room);
     return { ok: true, status: room.status };
   }
@@ -204,7 +205,7 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
     if (!seat) return;
 
     this.roomService.clearSeatTimers(seat);
-    client.leave(room.roomCode);
+    await client.leave(room.roomCode);
     room.seats.delete(user.id);
     room.rematchVotes.delete(user.id);
     this.roomService.transferHostIfNeeded(room, user.id);
@@ -321,8 +322,11 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
       room.lastAction = null;
       room.lastEvent = 'Game started.';
       this.emitGameStateToRoom(room);
-    } catch (err: any) {
-      client.emit('error', { code: 'GAME_ERROR', message: err?.message || 'Failed to start game' });
+    } catch (err: unknown) {
+      client.emit('error', {
+        code: 'GAME_ERROR',
+        message: extractErrorMessage(err, 'Failed to start game'),
+      });
     }
   }
 
@@ -353,7 +357,7 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
       }
 
       const targetUsername = affectedPlayerId
-        ? room.seats.get(affectedPlayerId)?.username ?? 'Player'
+        ? (room.seats.get(affectedPlayerId)?.username ?? 'Player')
         : null;
       const colorLabel =
         playedCard.color === CardColor.WILD ? payload.chosenColor || 'WILD' : playedCard.color;
@@ -400,8 +404,11 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
       }
 
       this.emitGameStateToRoom(room);
-    } catch (err: any) {
-      client.emit('error', { code: 'INVALID_MOVE', message: err?.message || 'Cannot play card' });
+    } catch (err: unknown) {
+      client.emit('error', {
+        code: 'INVALID_MOVE',
+        message: extractErrorMessage(err, 'Cannot play card'),
+      });
     }
   }
 
@@ -440,8 +447,11 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
         : `${user.username} drew a card.`;
       this.scheduleTurnAutoPassIfDisconnected(room);
       this.emitGameStateToRoom(room);
-    } catch (err: any) {
-      client.emit('error', { code: 'INVALID_MOVE', message: err?.message || 'Cannot draw card' });
+    } catch (err: unknown) {
+      client.emit('error', {
+        code: 'INVALID_MOVE',
+        message: extractErrorMessage(err, 'Cannot draw card'),
+      });
     }
   }
 
@@ -477,8 +487,11 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
       room.lastEvent = `${user.username} passed their turn.`;
       this.scheduleTurnAutoPassIfDisconnected(room);
       this.emitGameStateToRoom(room);
-    } catch (err: any) {
-      client.emit('error', { code: 'INVALID_MOVE', message: err?.message || 'Cannot pass turn' });
+    } catch (err: unknown) {
+      client.emit('error', {
+        code: 'INVALID_MOVE',
+        message: extractErrorMessage(err, 'Cannot pass turn'),
+      });
     }
   }
 
@@ -498,8 +511,11 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
       this.unoService.declareUno(room.roomCode, user.id);
       room.lastEvent = `${user.username} called UNO!`;
       this.emitGameStateToRoom(room);
-    } catch (err: any) {
-      client.emit('error', { code: 'UNO_ERROR', message: err?.message || 'Cannot call UNO' });
+    } catch (err: unknown) {
+      client.emit('error', {
+        code: 'UNO_ERROR',
+        message: extractErrorMessage(err, 'Cannot call UNO'),
+      });
     }
   }
 
@@ -530,8 +546,11 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
       };
       room.lastEvent = `${user.username} caught ${targetName} without calling UNO! (+2 cards)`;
       this.emitGameStateToRoom(room);
-    } catch (err: any) {
-      client.emit('error', { code: 'UNO_ERROR', message: err?.message || 'Cannot catch UNO' });
+    } catch (err: unknown) {
+      client.emit('error', {
+        code: 'UNO_ERROR',
+        message: extractErrorMessage(err, 'Cannot catch UNO'),
+      });
     }
   }
 
@@ -710,8 +729,7 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
         direction: game.direction,
         currentTurnUserId,
         drawPileCount: game.drawPile.length,
-        drawnPlayableCardId:
-          seat.userId === currentTurnUserId ? game.drawnPlayableCardId : null,
+        drawnPlayableCardId: seat.userId === currentTurnUserId ? game.drawnPlayableCardId : null,
         unoVulnerableUserIds: game.unoVulnerablePlayerIds,
         lastEvent: room.lastEvent,
         lastAction: room.lastAction,

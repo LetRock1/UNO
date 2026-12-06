@@ -126,3 +126,10 @@ export interface UserStats {
   gamesLost: number;
   winPercentage: number;
 }
+
+export interface PaginatedHistoryResponse {
+  items: GameHistoryItem[];
+  total: number;
+  page: number;
+  limit: number;
+}

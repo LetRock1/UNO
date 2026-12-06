@@ -1,84 +1,66 @@
 import { DatePipe } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { GameHistoryItem } from '../../models/uno.models';
-import { AuthService } from '../../services/auth.service';
+import { GameHistoryItem } from '@app/models/uno.models';
+import { AuthService } from '@app/services/auth.service';
 
+const PAGE_SIZE_OPTIONS: readonly number[] = [5, 10, 20, 50, 100];
+
+/**
+ * Displays paginated match history for the signed-in player.
+ */
 @Component({
   selector: 'app-game-history',
-  standalone: true,
   imports: [RouterLink, DatePipe],
-  template: `
-    <div class="top-nav">
-      <strong>Game History</strong>
-      <div class="nav-links">
-        <a routerLink="/home">Home</a>
-        <a routerLink="/stats">Stats</a>
-        <button type="button" (click)="authService.logout()">Logout</button>
-      </div>
-    </div>
-
-    <div class="page-container">
-      <div class="card-box">
-        <h2>Recent Matches (Last 20)</h2>
-        @if (loading()) {
-          <p>Loading history...</p>
-        } @else if (error()) {
-          <p class="error-text">{{ error() }}</p>
-        } @else if (history().length === 0) {
-          <p>No completed matches yet.</p>
-        } @else {
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Room</th>
-                <th>My Result</th>
-                <th>Status</th>
-                <th>Winner</th>
-                <th>My Cards Left</th>
-                <th>Duration</th>
-                <th>Players</th>
-                <th>Finished</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (item of history(); track item.gameId) {
-                <tr>
-                  <td>{{ item.roomCode }}</td>
-                  <td>
-                    <span class="tag" [class.tag-ready]="item.myResult === 'won'">
-                      {{ item.myResult.toUpperCase() }}
-                    </span>
-                  </td>
-                  <td>{{ item.status }}</td>
-                  <td>{{ item.winnerUsername || 'None' }}</td>
-                  <td>{{ item.myCardsRemaining }}</td>
-                  <td>{{ item.durationSeconds }}s</td>
-                  <td>
-                    @for (p of item.players; track p.userId; let last = $last) {
-                      {{ p.username }} ({{ p.cardsRemaining }}){{ last ? '' : ', ' }}
-                    }
-                  </td>
-                  <td>{{ item.finishedAt | date: 'short' }}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        }
-      </div>
-    </div>
-  `,
+  templateUrl: './game-history.component.html',
+  styleUrl: './game-history.component.scss',
 })
 export class GameHistoryComponent implements OnInit {
   readonly authService = inject(AuthService);
-  readonly history = signal<GameHistoryItem[]>([]);
-  readonly loading = signal(true);
   readonly error = signal<string | null>(null);
+  readonly history = signal<GameHistoryItem[]>([]);
+  readonly limit = signal(20);
+  readonly loading = signal(true);
+  readonly page = signal(1);
+  readonly pageSizeOptions = PAGE_SIZE_OPTIONS;
+  readonly total = signal(0);
+
+  readonly totalPages = computed(() => Math.max(1, Math.ceil(this.total() / this.limit())));
 
   async ngOnInit(): Promise<void> {
+    await this.loadHistory();
+  }
+
+  async goToPage(nextPage: number): Promise<void> {
+    if (nextPage < 1 || nextPage > this.totalPages() || nextPage === this.page()) {
+      return;
+    }
+    this.page.set(nextPage);
+    await this.loadHistory();
+  }
+
+  async logout(): Promise<void> {
+    await this.authService.logout();
+  }
+
+  async onPageSizeChange(event: Event): Promise<void> {
+    const select = event.target as HTMLSelectElement;
+    const nextLimit = Number.parseInt(select.value, 10);
+    if (!Number.isFinite(nextLimit) || nextLimit === this.limit()) {
+      return;
+    }
+    this.limit.set(nextLimit);
+    this.page.set(1);
+    await this.loadHistory();
+  }
+
+  private async loadHistory(): Promise<void> {
+    this.loading.set(true);
+    this.error.set(null);
     try {
-      const items = await this.authService.getHistory();
-      this.history.set(items);
+      const res = await this.authService.getHistory(this.page(), this.limit());
+      this.history.set(res.items);
+      this.total.set(res.total);
     } catch {
       this.error.set('Failed to load match history');
     } finally {

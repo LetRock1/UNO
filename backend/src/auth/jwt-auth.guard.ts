@@ -1,15 +1,27 @@
 import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import type { Request } from 'express';
+
+export interface AuthenticatedUser {
+  id: string;
+  username: string;
+}
+
+export interface AuthenticatedRequest extends Request {
+  user: AuthenticatedUser;
+}
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
   constructor(private readonly jwtService: JwtService) {}
 
   canActivate(context: ExecutionContext): boolean {
-    const req = context.switchToHttp().getRequest();
-    const authHeader = req.headers?.authorization as string | undefined;
+    const req = context.switchToHttp().getRequest<AuthenticatedRequest>();
+    const authHeader = req.headers.authorization;
     const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : null;
-    const token = bearerToken || req.cookies?.access_token;
+    const cookieToken =
+      typeof req.cookies?.['access_token'] === 'string' ? req.cookies['access_token'] : null;
+    const token = bearerToken || cookieToken;
 
     if (!token) {
       throw new UnauthorizedException('Not authenticated');
