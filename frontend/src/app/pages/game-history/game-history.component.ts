@@ -6,14 +6,11 @@ import { AuthService } from '@app/services/auth.service';
 
 const PAGE_SIZE_OPTIONS: readonly number[] = [5, 10, 20, 50, 100];
 
-/**
- * Displays paginated match history for the signed-in player.
- */
 @Component({
   selector: 'app-game-history',
   imports: [RouterLink, DatePipe],
   templateUrl: './game-history.component.html',
-  styleUrl: './game-history.component.scss',
+  styleUrl: './game-history.component.css',
 })
 export class GameHistoryComponent implements OnInit {
   readonly authService = inject(AuthService);

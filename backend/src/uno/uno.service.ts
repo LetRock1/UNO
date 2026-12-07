@@ -87,6 +87,7 @@ export class UnoService {
     game.drawnPlayableCardId = null;
     game.unoVulnerablePlayerIds = game.unoVulnerablePlayerIds.filter((id) => id !== playerId);
 
+    // Winning with +2 or +4 still deals the penalty cards to the next player before ending
     if (currentPlayer.hand.length === 0) {
       let affectedPlayerId: string | null = null;
       if (card.value === CardValue.DRAW_TWO) {
@@ -105,6 +106,7 @@ export class UnoService {
     let affectedPlayerId: string | null = null;
     const nextPlayerId = this.getNextPlayerId(game);
 
+    // In a 2-player match Reverse acts as Skip so the current player goes again
     if (card.value === CardValue.REVERSE) {
       game.direction = (game.direction * -1) as 1 | -1;
       if (game.players.length === 2) {
@@ -149,6 +151,7 @@ export class UnoService {
     const drawnCard = this.drawFromPile(game);
     const topDiscard = game.discardPile[game.discardPile.length - 1];
 
+    // Hold turn if the single drawn card is playable; player may play only that card or pass
     if (drawnCard) {
       currentPlayer.hand.push(drawnCard);
       if (topDiscard && this.isPlayable(drawnCard, topDiscard, game.activeColor)) {
@@ -303,6 +306,7 @@ export class UnoService {
   }
 
   private drawFromPile(game: GameState): Card | null {
+    // Recycle all discards except the top card back into the draw pile when exhausted
     if (game.drawPile.length === 0) {
       if (game.discardPile.length <= 1) {
         return null;

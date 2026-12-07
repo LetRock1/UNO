@@ -11,13 +11,10 @@ interface ActionBanner {
   tone: 'penalty' | 'skip' | 'reverse' | 'wild' | 'draw';
 }
 
-/**
- * Interactive multiplayer UNO game board managing card play, animations, UNO calls, and modals.
- */
 @Component({
   selector: 'app-game-board',
   templateUrl: './game-board.component.html',
-  styleUrl: './game-board.component.scss',
+  styleUrl: './game-board.component.css',
 })
 export class GameBoardComponent implements OnInit, OnDestroy {
   readonly actionBanner = signal<ActionBanner | null>(null);
@@ -114,6 +111,7 @@ export class GameBoardComponent implements OnInit, OnDestroy {
         this.showLeaveConfirm.set(false);
       }
 
+      // Trigger initial or rematch deal-in animation whenever a fresh game state starts
       if (!gs.lastAction && !this.hasSeenInitialHand && gs.status === 'active') {
         this.triggerDealAnimation(gs.myHand.length);
       } else if (!gs.lastAction && this.lastActionSeq !== 0) {
@@ -232,6 +230,7 @@ export class GameBoardComponent implements OnInit, OnDestroy {
   isCardPlayable(card: Card): boolean {
     const gs = this.gameState();
     if (!gs || !this.isMyTurn() || !gs.topDiscard) return false;
+    // Restrict play strictly to the newly drawn card while a draw-and-play choice is active
     if (gs.drawnPlayableCardId) {
       return card.id === gs.drawnPlayableCardId;
     }
@@ -283,6 +282,7 @@ export class GameBoardComponent implements OnInit, OnDestroy {
     this.socketService.voteRematch(this.roomCode);
   }
 
+  // Track newly added card IDs so drawn/penalty cards glow briefly without shifting layout
   private detectNewCards(hand: Card[], lastAction: GameActionInfo | null): void {
     const currentIds = new Set(hand.map((c) => c.id));
 
@@ -363,6 +363,7 @@ export class GameBoardComponent implements OnInit, OnDestroy {
     }
   }
 
+  // Wait for CSS staggered card-deal animation duration before unlocking normal hand state
   private triggerDealAnimation(cardCount: number): void {
     this.dealingCards.set(true);
     this.dealTimerSub?.unsubscribe();

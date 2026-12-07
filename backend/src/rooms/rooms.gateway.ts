@@ -9,7 +9,6 @@ import {
   WebSocketServer,
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
-import { extractErrorMessage } from '../common/error.util';
 import { UnoService } from '../uno/uno.service';
 import { CardColor, CardValue } from '../uno/uno.types';
 import { RoomSeat, RoomService, RoomSession } from './room.service';
@@ -325,7 +324,7 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
     } catch (err: unknown) {
       client.emit('error', {
         code: 'GAME_ERROR',
-        message: extractErrorMessage(err, 'Failed to start game'),
+        message: this.getErrorMessage(err, 'Failed to start game'),
       });
     }
   }
@@ -407,7 +406,7 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
     } catch (err: unknown) {
       client.emit('error', {
         code: 'INVALID_MOVE',
-        message: extractErrorMessage(err, 'Cannot play card'),
+        message: this.getErrorMessage(err, 'Cannot play card'),
       });
     }
   }
@@ -450,7 +449,7 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
     } catch (err: unknown) {
       client.emit('error', {
         code: 'INVALID_MOVE',
-        message: extractErrorMessage(err, 'Cannot draw card'),
+        message: this.getErrorMessage(err, 'Cannot draw card'),
       });
     }
   }
@@ -490,7 +489,7 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
     } catch (err: unknown) {
       client.emit('error', {
         code: 'INVALID_MOVE',
-        message: extractErrorMessage(err, 'Cannot pass turn'),
+        message: this.getErrorMessage(err, 'Cannot pass turn'),
       });
     }
   }
@@ -514,7 +513,7 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
     } catch (err: unknown) {
       client.emit('error', {
         code: 'UNO_ERROR',
-        message: extractErrorMessage(err, 'Cannot call UNO'),
+        message: this.getErrorMessage(err, 'Cannot call UNO'),
       });
     }
   }
@@ -549,7 +548,7 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
     } catch (err: unknown) {
       client.emit('error', {
         code: 'UNO_ERROR',
-        message: extractErrorMessage(err, 'Cannot catch UNO'),
+        message: this.getErrorMessage(err, 'Cannot catch UNO'),
       });
     }
   }
@@ -586,6 +585,10 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
     }
 
     this.emitGameStateToRoom(room);
+  }
+
+  private getErrorMessage(err: unknown, fallback: string): string {
+    return err instanceof Error && err.message.trim().length > 0 ? err.message : fallback;
   }
 
   private async handleActiveDisconnectTimeout(room: RoomSession, seat: RoomSeat): Promise<void> {

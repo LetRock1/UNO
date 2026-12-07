@@ -27,9 +27,6 @@ export interface LoginResult {
   activeRoom: { roomCode: string; status: 'waiting' | 'active' } | null;
 }
 
-/**
- * Provides password hashing, credential verification, and JWT issuance.
- */
 @Injectable()
 export class AuthService {
   constructor(

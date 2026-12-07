@@ -211,6 +211,7 @@ export class RoomService {
       cards_remaining: number;
     }> = [];
 
+    // Wrap Game + GamePlayer inserts in one transaction so partial match records never persist
     try {
       await this.sequelize.transaction(async (transaction) => {
         const createdGame = await Game.create(

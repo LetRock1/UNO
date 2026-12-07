@@ -14,6 +14,7 @@ export const authGuard: CanActivateFn = async (_route, state) => {
     return router.createUrlTree(['/login']);
   }
 
+  // Redirect players directly back into an in-progress lobby or game after refresh/login
   const active = authService.activeRoom();
   if (active) {
     const targetUrl =

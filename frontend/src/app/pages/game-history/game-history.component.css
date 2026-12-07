@@ -1,13 +1,10 @@
-@use 'colors' as *;
-@use 'variables' as *;
-
 .history-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: $space-sm;
-  margin-bottom: $space-md;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-md);
 }
 
 .history-title {
@@ -17,15 +14,15 @@
 .page-size-control {
   display: flex;
   align-items: center;
-  gap: $space-sm;
-  font-size: $font-size-base;
+  gap: var(--space-sm);
+  font-size: var(--font-size-base);
 }
 
 .page-size-control select {
-  padding: $space-xs $space-sm;
-  border: 1px solid $color-border-strong;
-  border-radius: $radius-sm;
-  font-size: $font-size-base;
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-base);
 }
 
 .table-wrap {
@@ -37,16 +34,16 @@
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: $space-sm;
-  margin-top: $space-lg;
+  gap: var(--space-sm);
+  margin-top: var(--space-lg);
 }
 
 .pagination-summary {
-  font-size: $font-size-sm;
-  color: $color-text-secondary;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
 }
 
 .pagination-buttons {
   display: flex;
-  gap: $space-sm;
+  gap: var(--space-sm);
 }

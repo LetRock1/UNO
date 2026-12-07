@@ -1,4 +1,4 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -9,16 +9,12 @@ import {
   User,
   UserStats,
 } from '@app/models/uno.models';
-import { LoggerService } from '@app/services/logger.service';
 import { SocketService } from '@app/services/socket.service';
 import { environment } from '@env/environment';
 
 const API_BASE = `${environment.apiUrl}/api`;
 const ACCESS_TOKEN_KEY = 'access_token';
 
-/**
- * Manages user authentication, session restoration, and authenticated REST calls.
- */
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   readonly activeRoom = signal<ActiveRoom | null>(null);
@@ -27,10 +23,10 @@ export class AuthService {
 
   private hydratePromise: Promise<User | null> | null = null;
   private readonly http = inject(HttpClient);
-  private readonly logger = inject(LoggerService);
   private readonly router = inject(Router);
   private readonly socketService = inject(SocketService);
 
+  // Reuses a single HTTP request across concurrent guard checks on initial load
   async hydrate(): Promise<User | null> {
     if (this.initialized()) {
       return this.currentUser();
@@ -68,6 +64,7 @@ export class AuthService {
         password,
       }),
     );
+    // Persist fallback Bearer token in sessionStorage for cross-origin REST/Socket requests
     if (res.token) {
       sessionStorage.setItem(ACCESS_TOKEN_KEY, res.token);
     }
@@ -85,6 +82,7 @@ export class AuthService {
         password,
       }),
     );
+    // Persist fallback Bearer token in sessionStorage for cross-origin REST/Socket requests
     if (res.token) {
       sessionStorage.setItem(ACCESS_TOKEN_KEY, res.token);
     }
@@ -98,8 +96,8 @@ export class AuthService {
   async logout(): Promise<void> {
     try {
       await firstValueFrom(this.http.post<{ ok: boolean }>(`${API_BASE}/auth/logout`, {}));
-    } catch (err: unknown) {
-      this.logger.warn('AuthService', 'Server logout failed during local cleanup', err);
+    } catch {
+      // Clear local session state even if server logout fails
     }
     sessionStorage.removeItem(ACCESS_TOKEN_KEY);
     this.currentUser.set(null);
@@ -125,5 +123,21 @@ export class AuthService {
 
   getStats(): Promise<UserStats> {
     return firstValueFrom(this.http.get<UserStats>(`${API_BASE}/users/me/stats`));
+  }
+
+  extractErrorMessage(err: unknown, fallback: string): string {
+    if (err instanceof HttpErrorResponse) {
+      const body = err.error as { message?: string | string[] } | null;
+      if (Array.isArray(body?.message) && body.message.length > 0) {
+        return body.message.join(', ');
+      }
+      if (typeof body?.message === 'string' && body.message.trim().length > 0) {
+        return body.message;
+      }
+    }
+    if (err instanceof Error && err.message.trim().length > 0) {
+      return err.message;
+    }
+    return fallback;
   }
 }

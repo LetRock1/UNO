@@ -34,6 +34,7 @@ export class SocketService {
         },
       });
 
+      // Automatically re-join the active room if the socket reconnects mid-session
       this.socket.on('connect', () => {
         this.connected.set(true);
         if (this.activeRoomCode) {

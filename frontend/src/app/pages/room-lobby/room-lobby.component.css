@@ -1,12 +1,9 @@
-@use 'colors' as *;
-@use 'variables' as *;
-
 .lobby-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: $space-sm;
+  gap: var(--space-sm);
 }
 
 .lobby-title {
@@ -14,9 +11,9 @@
 }
 
 .lobby-subtitle {
-  margin: $space-xs 0 0;
-  color: $color-text-secondary;
-  font-size: $font-size-base;
+  margin: var(--space-xs) 0 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-base);
 }
 
 .players-heading {
@@ -24,7 +21,7 @@
 }
 
 .lobby-actions {
-  margin-top: $space-lg;
+  margin-top: var(--space-lg);
   display: flex;
-  gap: $space-sm;
+  gap: var(--space-sm);
 }

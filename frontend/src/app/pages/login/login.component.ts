@@ -8,16 +8,12 @@ import {
 } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '@app/services/auth.service';
-import { extractHttpErrorMessage } from '@app/utils/error.util';
 
 interface LoginFormControls {
   username: FormControl<string>;
   password: FormControl<string>;
 }
 
-/**
- * Authenticates existing UNO players and resumes active rooms if present.
- */
 @Component({
   selector: 'app-login',
   imports: [ReactiveFormsModule, RouterLink],
@@ -57,7 +53,7 @@ export class LoginComponent {
         await this.router.navigate(['/home']);
       }
     } catch (err: unknown) {
-      this.errorMessage.set(extractHttpErrorMessage(err, 'Login failed'));
+      this.errorMessage.set(this.authService.extractErrorMessage(err, 'Login failed'));
     } finally {
       this.loading.set(false);
     }

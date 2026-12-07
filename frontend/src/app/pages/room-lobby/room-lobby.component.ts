@@ -4,13 +4,10 @@ import { Subscription, timer } from 'rxjs';
 import { AuthService } from '@app/services/auth.service';
 import { SocketService } from '@app/services/socket.service';
 
-/**
- * Displays waiting-room players, ready statuses, and host controls before match start.
- */
 @Component({
   selector: 'app-room-lobby',
   templateUrl: './room-lobby.component.html',
-  styleUrl: './room-lobby.component.scss',
+  styleUrl: './room-lobby.component.css',
 })
 export class RoomLobbyComponent implements OnInit, OnDestroy {
   readonly authService = inject(AuthService);

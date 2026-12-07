@@ -58,9 +58,6 @@ interface GamePlayerWithUser extends GamePlayer {
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
 
-/**
- * Queries persisted player profile, paginated match history, and aggregate statistics.
- */
 @Injectable()
 export class UsersService {
   constructor(private readonly roomService: RoomService) {}
@@ -169,6 +166,7 @@ export class UsersService {
     return { items, total: count, page, limit };
   }
 
+  // Include completed and forfeit matches in stats; exclude cancelled games
   async getStats(userId: string): Promise<UserStatsResponse> {
     const rows = await GamePlayer.findAll({
       where: { user_id: userId },

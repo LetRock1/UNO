@@ -8,16 +8,12 @@ import {
 } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '@app/services/auth.service';
-import { extractHttpErrorMessage } from '@app/utils/error.util';
 
 interface RegisterFormControls {
   username: FormControl<string>;
   password: FormControl<string>;
 }
 
-/**
- * Registers new UNO player accounts and navigates to the home lobby screen.
- */
 @Component({
   selector: 'app-register',
   imports: [ReactiveFormsModule, RouterLink],
@@ -49,7 +45,7 @@ export class RegisterComponent {
       await this.authService.register(username, password);
       await this.router.navigate(['/home']);
     } catch (err: unknown) {
-      this.errorMessage.set(extractHttpErrorMessage(err, 'Registration failed'));
+      this.errorMessage.set(this.authService.extractErrorMessage(err, 'Registration failed'));
     } finally {
       this.loading.set(false);
     }
