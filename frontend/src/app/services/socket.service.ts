@@ -1,21 +1,22 @@
 import { Injectable, signal } from '@angular/core';
 import { io, Socket } from 'socket.io-client';
-import { CardColor, GameStateView, LobbyState } from '@app/models/uno.models';
+import type { CardColor } from '@shared/enums/card-color.enum';
+import type {
+  ICreateRoomAck,
+  IGameStateView,
+  IJoinRoomAck,
+  ILobbyState,
+  IRoomClosedPayload,
+} from '@shared/interfaces/room.interface';
 import { environment } from '@env/environment';
-
-export interface JoinRoomAck {
-  ok: boolean;
-  status?: 'waiting' | 'active' | 'finished';
-  message?: string;
-}
 
 @Injectable({ providedIn: 'root' })
 export class SocketService {
   readonly closedReason = signal<string | null>(null);
   readonly connected = signal(false);
-  readonly gameState = signal<GameStateView | null>(null);
+  readonly gameState = signal<IGameStateView | null>(null);
   readonly lastError = signal<string | null>(null);
-  readonly lobbyState = signal<LobbyState | null>(null);
+  readonly lobbyState = signal<ILobbyState | null>(null);
 
   private activeRoomCode: string | null = null;
   private socket: Socket | null = null;
@@ -29,9 +30,6 @@ export class SocketService {
       this.socket = io(environment.apiUrl, {
         withCredentials: true,
         autoConnect: false,
-        auth: (cb) => {
-          cb({ token: sessionStorage.getItem('access_token') });
-        },
       });
 
       // Automatically re-join the active room if the socket reconnects mid-session
@@ -46,15 +44,15 @@ export class SocketService {
         this.connected.set(false);
       });
 
-      this.socket.on('lobby:state', (state: LobbyState) => {
+      this.socket.on('lobby:state', (state: ILobbyState) => {
         this.lobbyState.set(state);
       });
 
-      this.socket.on('game:state', (state: GameStateView) => {
+      this.socket.on('game:state', (state: IGameStateView) => {
         this.gameState.set(state);
       });
 
-      this.socket.on('room:closed', (payload: { roomCode: string; reason: string }) => {
+      this.socket.on('room:closed', (payload: IRoomClosedPayload) => {
         this.closedReason.set(payload.reason || 'Room closed');
         this.activeRoomCode = null;
         this.lobbyState.set(null);
@@ -91,28 +89,19 @@ export class SocketService {
     this.lastError.set(null);
   }
 
-  joinRoom(roomCode: string): Promise<JoinRoomAck> {
-    this.connect();
+  createRoom(): Promise<ICreateRoomAck> {
+    this.closedReason.set(null);
+    return this.emitWithAck<ICreateRoomAck>('room:create', {}, 'No response from server');
+  }
+
+  joinRoom(roomCode: string): Promise<IJoinRoomAck> {
     const code = roomCode.trim().toUpperCase();
     this.closedReason.set(null);
-
-    return new Promise((resolve) => {
-      const sock = this.socket!;
-      const emitJoin = () => {
-        sock.emit('room:join', { roomCode: code }, (ack: JoinRoomAck) => {
-          resolve(ack ?? { ok: false, message: 'No response from server' });
-        });
-      };
-
-      if (sock.connected) {
-        emitJoin();
-      } else {
-        sock.once('connect', emitJoin);
-        sock.once('connect_error', () => {
-          resolve({ ok: false, message: 'Socket connection failed' });
-        });
-      }
-    });
+    return this.emitWithAck<IJoinRoomAck>(
+      'room:join',
+      { roomCode: code },
+      'No response from server',
+    );
   }
 
   leaveRoom(roomCode: string): void {
@@ -167,5 +156,30 @@ export class SocketService {
   voteRematch(roomCode: string): void {
     this.lastError.set(null);
     this.socket?.emit('game:rematch', { roomCode: roomCode.toUpperCase() });
+  }
+
+  private emitWithAck<T extends { ok: boolean; message?: string }>(
+    event: string,
+    payload: unknown,
+    emptyMessage: string,
+  ): Promise<T> {
+    this.connect();
+    return new Promise((resolve) => {
+      const sock = this.socket!;
+      const send = () => {
+        sock.emit(event, payload, (ack: T) => {
+          resolve(ack ?? ({ ok: false, message: emptyMessage } as T));
+        });
+      };
+
+      if (sock.connected) {
+        send();
+      } else {
+        sock.once('connect', send);
+        sock.once('connect_error', () => {
+          resolve({ ok: false, message: 'Socket connection failed' } as T);
+        });
+      }
+    });
   }
 }

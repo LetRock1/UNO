@@ -2,32 +2,31 @@ import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http'
 import { Injectable, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import {
-  ActiveRoom,
-  AuthResponse,
-  PaginatedHistoryResponse,
-  User,
-  UserStats,
-} from '@app/models/uno.models';
+import type { IActiveRoomSummary } from '@shared/interfaces/room.interface';
+import type {
+  IAuthResponse,
+  IPaginatedHistoryResponse,
+  IUserStatsResponse,
+  IUserSummary,
+} from '@shared/interfaces/users.interface';
 import { SocketService } from '@app/services/socket.service';
 import { environment } from '@env/environment';
 
 const API_BASE = `${environment.apiUrl}/api`;
-const ACCESS_TOKEN_KEY = 'access_token';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
-  readonly activeRoom = signal<ActiveRoom | null>(null);
-  readonly currentUser = signal<User | null>(null);
+  readonly activeRoom = signal<IActiveRoomSummary | null>(null);
+  readonly currentUser = signal<IUserSummary | null>(null);
   readonly initialized = signal(false);
 
-  private hydratePromise: Promise<User | null> | null = null;
+  private hydratePromise: Promise<IUserSummary | null> | null = null;
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
   private readonly socketService = inject(SocketService);
 
   // Reuses a single HTTP request across concurrent guard checks on initial load
-  async hydrate(): Promise<User | null> {
+  async hydrate(): Promise<IUserSummary | null> {
     if (this.initialized()) {
       return this.currentUser();
     }
@@ -35,7 +34,7 @@ export class AuthService {
       return this.hydratePromise;
     }
 
-    this.hydratePromise = firstValueFrom(this.http.get<AuthResponse>(`${API_BASE}/users/me`))
+    this.hydratePromise = firstValueFrom(this.http.get<IAuthResponse>(`${API_BASE}/users/me`))
       .then((res) => {
         this.currentUser.set(res.user);
         this.activeRoom.set(res.activeRoom);
@@ -44,7 +43,6 @@ export class AuthService {
         return res.user;
       })
       .catch(() => {
-        sessionStorage.removeItem(ACCESS_TOKEN_KEY);
         this.currentUser.set(null);
         this.activeRoom.set(null);
         this.initialized.set(true);
@@ -57,17 +55,13 @@ export class AuthService {
     return this.hydratePromise;
   }
 
-  async register(username: string, password: string): Promise<{ user: User; token?: string }> {
+  async register(username: string, password: string): Promise<{ user: IUserSummary }> {
     const res = await firstValueFrom(
-      this.http.post<{ user: User; token?: string }>(`${API_BASE}/auth/register`, {
+      this.http.post<{ user: IUserSummary }>(`${API_BASE}/auth/register`, {
         username,
         password,
       }),
     );
-    // Persist fallback Bearer token in sessionStorage for cross-origin REST/Socket requests
-    if (res.token) {
-      sessionStorage.setItem(ACCESS_TOKEN_KEY, res.token);
-    }
     this.currentUser.set(res.user);
     this.activeRoom.set(null);
     this.initialized.set(true);
@@ -75,17 +69,13 @@ export class AuthService {
     return res;
   }
 
-  async login(username: string, password: string): Promise<AuthResponse & { token?: string }> {
+  async login(username: string, password: string): Promise<IAuthResponse> {
     const res = await firstValueFrom(
-      this.http.post<AuthResponse & { token?: string }>(`${API_BASE}/auth/login`, {
+      this.http.post<IAuthResponse>(`${API_BASE}/auth/login`, {
         username,
         password,
       }),
     );
-    // Persist fallback Bearer token in sessionStorage for cross-origin REST/Socket requests
-    if (res.token) {
-      sessionStorage.setItem(ACCESS_TOKEN_KEY, res.token);
-    }
     this.currentUser.set(res.user);
     this.activeRoom.set(res.activeRoom);
     this.initialized.set(true);
@@ -99,7 +89,6 @@ export class AuthService {
     } catch {
       // Clear local session state even if server logout fails
     }
-    sessionStorage.removeItem(ACCESS_TOKEN_KEY);
     this.currentUser.set(null);
     this.activeRoom.set(null);
     this.socketService.disconnect();
@@ -110,19 +99,15 @@ export class AuthService {
     this.activeRoom.set(null);
   }
 
-  createRoom(): Promise<{ roomCode: string }> {
-    return firstValueFrom(this.http.post<{ roomCode: string }>(`${API_BASE}/rooms`, {}));
-  }
-
-  getHistory(page: number = 1, limit: number = 20): Promise<PaginatedHistoryResponse> {
+  getHistory(page: number = 1, limit: number = 20): Promise<IPaginatedHistoryResponse> {
     const params = new HttpParams().set('page', page).set('limit', limit);
     return firstValueFrom(
-      this.http.get<PaginatedHistoryResponse>(`${API_BASE}/users/me/history`, { params }),
+      this.http.get<IPaginatedHistoryResponse>(`${API_BASE}/users/me/history`, { params }),
     );
   }
 
-  getStats(): Promise<UserStats> {
-    return firstValueFrom(this.http.get<UserStats>(`${API_BASE}/users/me/stats`));
+  getStats(): Promise<IUserStatsResponse> {
+    return firstValueFrom(this.http.get<IUserStatsResponse>(`${API_BASE}/users/me/stats`));
   }
 
   extractErrorMessage(err: unknown, fallback: string): string {

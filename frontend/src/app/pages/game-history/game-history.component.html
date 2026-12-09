@@ -52,8 +52,8 @@
               <tr>
                 <td>{{ item.roomCode }}</td>
                 <td>
-                  <span class="tag" [class.tag-ready]="item.myResult === 'won'">
-                    {{ item.myResult.toUpperCase() }}
+                  <span class="tag" [class.tag-ready]="item.myResult === GamePlayerResult.WON">
+                    {{ (item.myResult ?? item.status).toUpperCase() }}
                   </span>
                 </td>
                 <td>{{ item.status }}</td>

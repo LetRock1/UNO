@@ -1,26 +1,46 @@
 import { Injectable } from '@nestjs/common';
-import { Card, CardColor, CardValue, GameState, Player } from './uno.types';
+import {
+  DRAW_TWO_PENALTY_CARDS,
+  INITIAL_HAND_SIZE,
+  MAX_UNO_PLAYERS,
+  MIN_UNO_PLAYERS,
+  STANDARD_CARD_COLORS,
+  UNO_CATCH_PENALTY_CARDS,
+  WILD_DRAW_FOUR_PENALTY_CARDS,
+} from '../../../shared/constants/uno.constants';
+import { CardColor } from '../../../shared/enums/card-color.enum';
+import { CardValue } from '../../../shared/enums/card-value.enum';
+import { isCardPlayable } from '../../../shared/helpers/card.helper';
+import type { ICard } from '../../../shared/interfaces/uno.interface';
+import { buildUnoDeck, shuffleCards } from './helpers/deck.helper';
+import type {
+  IDrawCardResult,
+  IGameState,
+  IPlayCardResult,
+  IPlayer,
+  IRemovePlayerResult,
+} from './interfaces/uno.interface';
 
 @Injectable()
 export class UnoService {
-  private games = new Map<string, GameState>();
+  private readonly games = new Map<string, IGameState>();
 
-  createGame(roomCode: string, playerIds: string[]): GameState {
-    if (playerIds.length < 2 || playerIds.length > 10) {
-      throw new Error('UNO requires 2 to 10 players');
+  createGame(roomCode: string, playerIds: string[]): IGameState {
+    if (playerIds.length < MIN_UNO_PLAYERS || playerIds.length > MAX_UNO_PLAYERS) {
+      throw new Error(`UNO requires ${MIN_UNO_PLAYERS} to ${MAX_UNO_PLAYERS} players`);
     }
 
-    const deck = this.shuffle(this.buildDeck());
-    const players: Player[] = playerIds.map((id) => ({
+    const deck = shuffleCards(buildUnoDeck());
+    const players: IPlayer[] = playerIds.map((id) => ({
       id,
-      hand: deck.splice(0, 7),
+      hand: deck.splice(0, INITIAL_HAND_SIZE),
     }));
 
     // Pick a non-Wild starting card for the initial discard pile
     const firstNonWildIndex = deck.findIndex((c) => c.color !== CardColor.WILD);
     const startCard = deck.splice(firstNonWildIndex >= 0 ? firstNonWildIndex : 0, 1)[0];
 
-    const game: GameState = {
+    const game: IGameState = {
       roomCode,
       players,
       drawPile: deck,
@@ -37,7 +57,7 @@ export class UnoService {
     return game;
   }
 
-  getGame(roomCode: string): GameState | undefined {
+  getGame(roomCode: string): IGameState | undefined {
     return this.games.get(roomCode);
   }
 
@@ -50,7 +70,7 @@ export class UnoService {
     playerId: string,
     cardId: string,
     chosenColor?: CardColor,
-  ): { game: GameState; playedCard: Card; affectedPlayerId: string | null } {
+  ): IPlayCardResult {
     const game = this.requireActiveGame(roomCode);
     const currentPlayer = game.players[game.currentPlayerIndex];
 
@@ -70,13 +90,12 @@ export class UnoService {
     const card = currentPlayer.hand[cardIndex];
     const topDiscard = game.discardPile[game.discardPile.length - 1];
 
-    if (!this.isPlayable(card, topDiscard, game.activeColor)) {
+    if (!isCardPlayable(card, topDiscard, game.activeColor)) {
       throw new Error('Card cannot be played on current discard');
     }
 
     if (card.color === CardColor.WILD) {
-      const validColors = [CardColor.RED, CardColor.YELLOW, CardColor.GREEN, CardColor.BLUE];
-      if (!chosenColor || !validColors.includes(chosenColor)) {
+      if (!chosenColor || !STANDARD_CARD_COLORS.includes(chosenColor)) {
         throw new Error('Must choose a valid color for a Wild card');
       }
     }
@@ -91,9 +110,9 @@ export class UnoService {
     if (currentPlayer.hand.length === 0) {
       let affectedPlayerId: string | null = null;
       if (card.value === CardValue.DRAW_TWO) {
-        affectedPlayerId = this.giveCardsToNextPlayer(game, 2);
+        affectedPlayerId = this.giveCardsToNextPlayer(game, DRAW_TWO_PENALTY_CARDS);
       } else if (card.value === CardValue.WILD_DRAW_FOUR) {
-        affectedPlayerId = this.giveCardsToNextPlayer(game, 4);
+        affectedPlayerId = this.giveCardsToNextPlayer(game, WILD_DRAW_FOUR_PENALTY_CARDS);
       }
       game.winnerId = playerId;
       return { game, playedCard: card, affectedPlayerId };
@@ -119,10 +138,10 @@ export class UnoService {
       affectedPlayerId = nextPlayerId;
       this.advanceTurn(game, 2);
     } else if (card.value === CardValue.DRAW_TWO) {
-      affectedPlayerId = this.giveCardsToNextPlayer(game, 2);
+      affectedPlayerId = this.giveCardsToNextPlayer(game, DRAW_TWO_PENALTY_CARDS);
       this.advanceTurn(game, 2);
     } else if (card.value === CardValue.WILD_DRAW_FOUR) {
-      affectedPlayerId = this.giveCardsToNextPlayer(game, 4);
+      affectedPlayerId = this.giveCardsToNextPlayer(game, WILD_DRAW_FOUR_PENALTY_CARDS);
       this.advanceTurn(game, 2);
     } else {
       this.advanceTurn(game, 1);
@@ -131,10 +150,7 @@ export class UnoService {
     return { game, playedCard: card, affectedPlayerId };
   }
 
-  drawCard(
-    roomCode: string,
-    playerId: string,
-  ): { game: GameState; drawnCard: Card | null; canPlayDrawn: boolean } {
+  drawCard(roomCode: string, playerId: string): IDrawCardResult {
     const game = this.requireActiveGame(roomCode);
     const currentPlayer = game.players[game.currentPlayerIndex];
 
@@ -154,7 +170,7 @@ export class UnoService {
     // Hold turn if the single drawn card is playable; player may play only that card or pass
     if (drawnCard) {
       currentPlayer.hand.push(drawnCard);
-      if (topDiscard && this.isPlayable(drawnCard, topDiscard, game.activeColor)) {
+      if (topDiscard && isCardPlayable(drawnCard, topDiscard, game.activeColor)) {
         game.drawnPlayableCardId = drawnCard.id;
         return { game, drawnCard, canPlayDrawn: true };
       }
@@ -164,7 +180,7 @@ export class UnoService {
     return { game, drawnCard, canPlayDrawn: false };
   }
 
-  passTurn(roomCode: string, playerId: string): GameState {
+  passTurn(roomCode: string, playerId: string): IGameState {
     const game = this.requireActiveGame(roomCode);
     const currentPlayer = game.players[game.currentPlayerIndex];
 
@@ -181,7 +197,7 @@ export class UnoService {
     return game;
   }
 
-  declareUno(roomCode: string, playerId: string): GameState {
+  declareUno(roomCode: string, playerId: string): IGameState {
     const game = this.requireActiveGame(roomCode);
     const player = game.players.find((p) => p.id === playerId);
     if (!player) {
@@ -196,7 +212,7 @@ export class UnoService {
     throw new Error('Can only declare UNO when down to 1 card');
   }
 
-  catchUno(roomCode: string, catcherId: string, targetUserId: string): GameState {
+  catchUno(roomCode: string, catcherId: string, targetUserId: string): IGameState {
     const game = this.requireActiveGame(roomCode);
     const catcher = game.players.find((p) => p.id === catcherId);
     const target = game.players.find((p) => p.id === targetUserId);
@@ -209,7 +225,7 @@ export class UnoService {
       throw new Error('No UNO violation to catch');
     }
 
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < UNO_CATCH_PENALTY_CARDS; i++) {
       const card = this.drawFromPile(game);
       if (card) {
         target.hand.push(card);
@@ -220,7 +236,7 @@ export class UnoService {
     return game;
   }
 
-  removePlayer(roomCode: string, playerId: string): { game: GameState; cardsRemaining: number } {
+  removePlayer(roomCode: string, playerId: string): IRemovePlayerResult {
     const game = this.games.get(roomCode);
     if (!game) {
       throw new Error('Game not found');
@@ -236,7 +252,7 @@ export class UnoService {
 
     if (removed.hand.length > 0) {
       game.drawPile.push(...removed.hand);
-      game.drawPile = this.shuffle(game.drawPile);
+      game.drawPile = shuffleCards(game.drawPile);
     }
 
     game.unoVulnerablePlayerIds = game.unoVulnerablePlayerIds.filter((id) => id !== playerId);
@@ -259,7 +275,7 @@ export class UnoService {
     return { game, cardsRemaining };
   }
 
-  private requireActiveGame(roomCode: string): GameState {
+  private requireActiveGame(roomCode: string): IGameState {
     const game = this.games.get(roomCode);
     if (!game) {
       throw new Error('Game not found');
@@ -270,27 +286,21 @@ export class UnoService {
     return game;
   }
 
-  private isPlayable(card: Card, topDiscard: Card, activeColor: CardColor): boolean {
-    return (
-      card.color === CardColor.WILD || card.color === activeColor || card.value === topDiscard.value
-    );
-  }
-
-  private advanceTurn(game: GameState, steps: number): void {
+  private advanceTurn(game: IGameState, steps: number): void {
     const len = game.players.length;
     if (len === 0) return;
     game.currentPlayerIndex =
       (((game.currentPlayerIndex + game.direction * steps) % len) + len) % len;
   }
 
-  private getNextPlayerId(game: GameState): string | null {
+  private getNextPlayerId(game: IGameState): string | null {
     const len = game.players.length;
     if (len === 0) return null;
     const nextIdx = (((game.currentPlayerIndex + game.direction) % len) + len) % len;
     return game.players[nextIdx]?.id ?? null;
   }
 
-  private giveCardsToNextPlayer(game: GameState, count: number): string | null {
+  private giveCardsToNextPlayer(game: IGameState, count: number): string | null {
     const len = game.players.length;
     if (len === 0) return null;
     const nextIdx = (((game.currentPlayerIndex + game.direction) % len) + len) % len;
@@ -305,7 +315,7 @@ export class UnoService {
     return target.id;
   }
 
-  private drawFromPile(game: GameState): Card | null {
+  private drawFromPile(game: IGameState): ICard | null {
     // Recycle all discards except the top card back into the draw pile when exhausted
     if (game.drawPile.length === 0) {
       if (game.discardPile.length <= 1) {
@@ -314,65 +324,10 @@ export class UnoService {
       const topCard = game.discardPile.pop()!;
       const recycled = game.discardPile.splice(0);
       game.discardPile = [topCard];
-      game.drawPile = this.shuffle(recycled);
+      game.drawPile = shuffleCards(recycled);
     }
 
     const card = game.drawPile.pop();
-    if (card !== undefined && card !== null) {
-      return card;
-    } else {
-      return null;
-    }
-  }
-
-  private buildDeck(): Card[] {
-    const deck: Card[] = [];
-    const colors = [CardColor.RED, CardColor.YELLOW, CardColor.GREEN, CardColor.BLUE];
-    const duplicatedValues = [
-      CardValue.ONE,
-      CardValue.TWO,
-      CardValue.THREE,
-      CardValue.FOUR,
-      CardValue.FIVE,
-      CardValue.SIX,
-      CardValue.SEVEN,
-      CardValue.EIGHT,
-      CardValue.NINE,
-      CardValue.SKIP,
-      CardValue.REVERSE,
-      CardValue.DRAW_TWO,
-    ];
-
-    for (const color of colors) {
-      deck.push({ id: `${color}_${CardValue.ZERO}_0`, color, value: CardValue.ZERO });
-      for (const value of duplicatedValues) {
-        deck.push({ id: `${color}_${value}_0`, color, value });
-        deck.push({ id: `${color}_${value}_1`, color, value });
-      }
-    }
-
-    for (let i = 0; i < 4; i++) {
-      deck.push({
-        id: `WILD_${CardValue.WILD}_${i}`,
-        color: CardColor.WILD,
-        value: CardValue.WILD,
-      });
-      deck.push({
-        id: `WILD_${CardValue.WILD_DRAW_FOUR}_${i}`,
-        color: CardColor.WILD,
-        value: CardValue.WILD_DRAW_FOUR,
-      });
-    }
-
-    return deck;
-  }
-
-  private shuffle(cards: Card[]): Card[] {
-    const copy = [...cards];
-    for (let i = copy.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [copy[i], copy[j]] = [copy[j], copy[i]];
-    }
-    return copy;
+    return card ?? null;
   }
 }

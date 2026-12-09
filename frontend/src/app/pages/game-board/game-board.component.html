@@ -30,7 +30,9 @@
         @for (opp of opponents(); track opp.userId) {
           <div
             class="opponent-badge"
-            [class.active-turn]="gs.status === 'active' && gs.currentTurnUserId === opp.userId"
+            [class.active-turn]="
+              gs.status === RoomStatus.ACTIVE && gs.currentTurnUserId === opp.userId
+            "
             [class.offline]="!opp.connected"
             [class.hit-shake]="hitTargetUserId() === opp.userId"
           >
@@ -48,7 +50,7 @@
             <div class="opp-meta">
               <span
                 class="opp-cards"
-                [class.last-card]="gs.status === 'active' && opp.cardCount === 1"
+                [class.last-card]="gs.status === RoomStatus.ACTIVE && opp.cardCount === 1"
               >
                 {{ opp.cardCount }} {{ opp.cardCount === 1 ? 'card' : 'cards' }}
               </span>
@@ -67,7 +69,7 @@
                 >
                   Catch UNO!
                 </button>
-              } @else if (gs.status === 'active' && gs.currentTurnUserId === opp.userId) {
+              } @else if (gs.status === RoomStatus.ACTIVE && gs.currentTurnUserId === opp.userId) {
                 <span class="turn-pill">Turn</span>
               }
             </div>
@@ -133,26 +135,24 @@
         </div>
       </section>
 
-      @if (gs.status === 'finished' && gs.result; as res) {
+      @if (gs.status === RoomStatus.FINISHED && gs.result; as res) {
         <section class="game-over-panel" aria-live="polite">
           <h2>Game Over</h2>
           <p class="winner-line">
             Winner: <strong>{{ res.winnerUsername }}</strong>
-            <span class="tag">{{ res.status === 'forfeit' ? 'Forfeit' : 'Completed' }}</span>
+            <span class="tag">{{
+              res.status === GameStatus.FORFEIT ? 'Forfeit' : 'Completed'
+            }}</span>
           </p>
           <p class="duration-line">Duration: {{ res.durationSeconds }}s</p>
           <div class="game-over-actions">
             <button
               type="button"
               class="btn-primary"
-              [disabled]="hasVotedRematch() || gs.players.length < 2"
+              [disabled]="hasVotedRematch() || gs.players.length < minPlayers"
               (click)="voteRematch()"
             >
-              {{
-                hasVotedRematch()
-                  ? 'Voted Rematch (' + gs.rematchVotes.length + '/' + gs.players.length + ')'
-                  : 'Rematch (' + gs.rematchVotes.length + '/' + gs.players.length + ')'
-              }}
+              {{ rematchButtonLabel() }}
             </button>
             <button type="button" (click)="leaveRoom()">Return Home</button>
           </div>
@@ -165,15 +165,7 @@
             [class.hit-shake]="hitTargetUserId() === gs.myUserId"
             aria-live="polite"
           >
-            <span class="turn-status">
-              {{
-                canPassTurn()
-                  ? 'Play drawn card or Pass'
-                  : isMyTurn()
-                    ? 'Your Turn'
-                    : 'Waiting for ' + currentTurnUsername()
-              }}
-            </span>
+            <span class="turn-status">{{ turnStatusLabel() }}</span>
             <div class="turn-meta">
               @if (canPassTurn()) {
                 <button type="button" (click)="passTurn()">Pass Turn</button>

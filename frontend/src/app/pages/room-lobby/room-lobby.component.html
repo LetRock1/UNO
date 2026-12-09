@@ -29,7 +29,8 @@
         <div>
           <h2 class="lobby-title">Room Code: {{ state.roomCode }}</h2>
           <p class="lobby-subtitle">
-            Share this code with up to 10 players. Need at least 2 players to start.
+            Share this code with up to {{ maxPlayers }} players. Need at least {{ minPlayers }}
+            players to start.
           </p>
         </div>
         <button
@@ -43,7 +44,7 @@
     </section>
 
     <section class="card-box">
-      <h3 class="players-heading">Players ({{ state.players.length }}/10)</h3>
+      <h3 class="players-heading">Players ({{ state.players.length }}/{{ maxPlayers }})</h3>
       <table class="data-table">
         <thead>
           <tr>

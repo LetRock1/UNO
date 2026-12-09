@@ -7,6 +7,8 @@ import {
   Validators,
 } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { ROOM_CODE_LENGTH } from '@shared/constants/room.constants';
+import { RoomStatus } from '@shared/enums/room-status.enum';
 import { AuthService } from '@app/services/auth.service';
 import { SocketService } from '@app/services/socket.service';
 
@@ -26,6 +28,7 @@ export class HomeComponent {
   readonly errorMessage = signal<string | null>(null);
   readonly joinForm: FormGroup<JoinRoomFormControls>;
   readonly joining = signal(false);
+  readonly roomCodeLength = ROOM_CODE_LENGTH;
 
   private readonly fb = inject(FormBuilder);
   private readonly router = inject(Router);
@@ -33,7 +36,14 @@ export class HomeComponent {
 
   constructor() {
     this.joinForm = this.fb.nonNullable.group({
-      roomCode: ['', [Validators.required, Validators.minLength(6), Validators.maxLength(6)]],
+      roomCode: [
+        '',
+        [
+          Validators.required,
+          Validators.minLength(ROOM_CODE_LENGTH),
+          Validators.maxLength(ROOM_CODE_LENGTH),
+        ],
+      ],
     });
   }
 
@@ -43,10 +53,12 @@ export class HomeComponent {
     this.errorMessage.set(null);
 
     try {
-      const { roomCode } = await this.authService.createRoom();
-      await this.router.navigate(['/lobby', roomCode]);
-    } catch (err: unknown) {
-      this.errorMessage.set(this.authService.extractErrorMessage(err, 'Could not create room'));
+      const ack = await this.socketService.createRoom();
+      if (!ack.ok || !ack.roomCode) {
+        this.errorMessage.set(ack.message || 'Could not create room');
+        return;
+      }
+      await this.router.navigate(['/lobby', ack.roomCode]);
     } finally {
       this.creating.set(false);
     }
@@ -65,7 +77,7 @@ export class HomeComponent {
         return;
       }
 
-      if (ack.status === 'active' || ack.status === 'finished') {
+      if (ack.status === RoomStatus.ACTIVE || ack.status === RoomStatus.FINISHED) {
         await this.router.navigate(['/game', code]);
       } else {
         await this.router.navigate(['/lobby', code]);

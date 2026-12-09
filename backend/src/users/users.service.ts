@@ -1,70 +1,31 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
-import { Op } from 'sequelize';
+import { InjectModel } from '@nestjs/sequelize';
+import { col, fn, Op } from 'sequelize';
+import { GamePlayerResult } from '../../../shared/enums/game-player-result.enum';
+import { GameStatus } from '../../../shared/enums/game-status.enum';
+import type {
+  IGameHistoryItem,
+  IGameHistoryPlayer,
+  IPaginatedHistoryResponse,
+  IUserStatsResponse,
+} from '../../../shared/interfaces/users.interface';
 import { GamePlayer } from '../db/models/game-player.model';
 import { Game } from '../db/models/game.model';
 import { User } from '../db/models/user.model';
 import { RoomService } from '../rooms/room.service';
-
-export interface UserMeResponse {
-  user: {
-    id: string;
-    username: string;
-    createdAt: Date;
-  };
-  activeRoom: { roomCode: string; status: 'waiting' | 'active' } | null;
-}
-
-export interface GameHistoryPlayerDto {
-  userId: string;
-  username: string;
-  result: 'won' | 'lost' | 'cancelled';
-  cardsRemaining: number;
-}
-
-export interface GameHistoryItemDto {
-  gameId: string;
-  roomCode: string;
-  status: 'completed' | 'forfeit' | 'cancelled';
-  durationSeconds: number;
-  finishedAt: Date;
-  winnerUsername: string | null;
-  myResult: 'won' | 'lost' | 'cancelled';
-  myCardsRemaining: number;
-  players: GameHistoryPlayerDto[];
-}
-
-export interface PaginatedHistoryResponse {
-  items: GameHistoryItemDto[];
-  total: number;
-  page: number;
-  limit: number;
-}
-
-export interface UserStatsResponse {
-  gamesPlayed: number;
-  gamesWon: number;
-  gamesLost: number;
-  winPercentage: number;
-}
-
-interface GamePlayerWithGame extends GamePlayer {
-  game: Game & { winner?: User | null };
-}
-
-interface GamePlayerWithUser extends GamePlayer {
-  user?: User | null;
-}
-
-const DEFAULT_PAGE_SIZE = 20;
-const MAX_PAGE_SIZE = 100;
+import type { IRawStatsCountRow, IUserMeResponse } from './interfaces/users.interface';
 
 @Injectable()
 export class UsersService {
-  constructor(private readonly roomService: RoomService) {}
+  constructor(
+    @InjectModel(User) private readonly userModel: typeof User,
+    @InjectModel(GamePlayer) private readonly gamePlayerModel: typeof GamePlayer,
+    private readonly roomService: RoomService,
+  ) {}
 
-  async getMe(userId: string): Promise<UserMeResponse> {
-    const user = await User.findByPk(userId, {
-      attributes: ['id', 'username', 'created_at'],
+  async getMe(userId: string): Promise<IUserMeResponse> {
+    const user = await this.userModel.findByPk(userId, {
+      attributes: ['id', 'username', 'createdAt'],
     });
     if (!user) {
       throw new UnauthorizedException('User not found');
@@ -75,7 +36,7 @@ export class UsersService {
       user: {
         id: user.id,
         username: user.username,
-        createdAt: user.created_at,
+        createdAt: user.createdAt,
       },
       activeRoom,
     };
@@ -83,53 +44,33 @@ export class UsersService {
 
   async getHistory(
     userId: string,
-    rawPage: number = 1,
-    rawLimit: number = DEFAULT_PAGE_SIZE,
-  ): Promise<PaginatedHistoryResponse> {
-    const page = Number.isFinite(rawPage) && rawPage > 0 ? Math.floor(rawPage) : 1;
-    const limit =
-      Number.isFinite(rawLimit) && rawLimit > 0
-        ? Math.min(Math.floor(rawLimit), MAX_PAGE_SIZE)
-        : DEFAULT_PAGE_SIZE;
+    page: number,
+    limit: number,
+  ): Promise<IPaginatedHistoryResponse> {
     const offset = (page - 1) * limit;
 
-    const { rows, count } = await GamePlayer.findAndCountAll({
-      where: { user_id: userId },
+    const { rows: myEntries, count } = await this.gamePlayerModel.findAndCountAll({
+      where: { userId },
       include: [
         {
           model: Game,
           as: 'game',
           required: true,
-          attributes: [
-            'id',
-            'room_code',
-            'status',
-            'duration_seconds',
-            'finished_at',
-            'winner_user_id',
-          ],
-          include: [
-            {
-              model: User,
-              as: 'winner',
-              attributes: ['id', 'username'],
-            },
-          ],
+          attributes: ['id', 'roomCode', 'status', 'startedAt', 'finishedAt'],
         },
       ],
-      order: [[{ model: Game, as: 'game' }, 'finished_at', 'DESC']],
+      order: [[{ model: Game, as: 'game' }, 'finishedAt', 'DESC']],
       limit,
       offset,
     });
 
-    const myEntries = rows as GamePlayerWithGame[];
     if (myEntries.length === 0) {
       return { items: [], total: count, page, limit };
     }
 
     const gameIds = myEntries.map((entry) => entry.game.id);
-    const allParticipants = (await GamePlayer.findAll({
-      where: { game_id: { [Op.in]: gameIds } },
+    const allParticipants = await this.gamePlayerModel.findAll({
+      where: { gameId: { [Op.in]: gameIds } },
       include: [
         {
           model: User,
@@ -137,53 +78,71 @@ export class UsersService {
           attributes: ['id', 'username'],
         },
       ],
-    })) as GamePlayerWithUser[];
+    });
 
-    const participantsByGame = new Map<string, GameHistoryPlayerDto[]>();
+    const participantsByGame = new Map<string, IGameHistoryPlayer[]>();
     for (const row of allParticipants) {
-      const list = participantsByGame.get(row.game_id) ?? [];
+      const list = participantsByGame.get(row.gameId) ?? [];
       list.push({
-        userId: row.user_id,
+        userId: row.userId,
         username: row.user?.username ?? 'Player',
         result: row.result,
-        cardsRemaining: row.cards_remaining,
+        cardsRemaining: row.cardsRemaining,
       });
-      participantsByGame.set(row.game_id, list);
+      participantsByGame.set(row.gameId, list);
     }
 
-    const items: GameHistoryItemDto[] = myEntries.map((entry) => ({
-      gameId: entry.game.id,
-      roomCode: entry.game.room_code,
-      status: entry.game.status,
-      durationSeconds: entry.game.duration_seconds,
-      finishedAt: entry.game.finished_at,
-      winnerUsername: entry.game.winner?.username ?? null,
-      myResult: entry.result,
-      myCardsRemaining: entry.cards_remaining,
-      players: participantsByGame.get(entry.game.id) ?? [],
-    }));
+    const items: IGameHistoryItem[] = myEntries.map((entry) => {
+      const participants = participantsByGame.get(entry.game.id) ?? [];
+      const winner = participants.find((p) => p.result === GamePlayerResult.WON);
+      const durationSeconds = Math.max(
+        0,
+        Math.round((entry.game.finishedAt.getTime() - entry.game.startedAt.getTime()) / 1000),
+      );
+      return {
+        gameId: entry.game.id,
+        roomCode: entry.game.roomCode,
+        status: entry.game.status,
+        durationSeconds,
+        finishedAt: entry.game.finishedAt,
+        winnerUsername: winner?.username ?? null,
+        myResult: entry.result,
+        myCardsRemaining: entry.cardsRemaining,
+        players: participants,
+      };
+    });
 
     return { items, total: count, page, limit };
   }
 
-  // Include completed and forfeit matches in stats; exclude cancelled games
-  async getStats(userId: string): Promise<UserStatsResponse> {
-    const rows = await GamePlayer.findAll({
-      where: { user_id: userId },
-      attributes: ['result'],
+  // Aggregate win/loss counts directly in SQL for completed and forfeit matches (exclude cancelled)
+  async getStats(userId: string): Promise<IUserStatsResponse> {
+    const grouped = (await this.gamePlayerModel.findAll({
+      where: { userId },
+      attributes: ['result', [fn('COUNT', col('GamePlayer.game_id')), 'count']],
       include: [
         {
           model: Game,
           as: 'game',
           required: true,
-          where: { status: { [Op.in]: ['completed', 'forfeit'] } },
+          where: { status: { [Op.in]: [GameStatus.COMPLETED, GameStatus.FORFEIT] } },
           attributes: [],
         },
       ],
-    });
+      group: ['GamePlayer.result'],
+      raw: true,
+    })) as unknown as IRawStatsCountRow[];
 
-    const gamesPlayed = rows.length;
-    const gamesWon = rows.filter((row) => row.result === 'won').length;
+    let gamesPlayed = 0;
+    let gamesWon = 0;
+    for (const row of grouped) {
+      const rowCount = Number.parseInt(row.count, 10) || 0;
+      gamesPlayed += rowCount;
+      if (row.result === GamePlayerResult.WON) {
+        gamesWon += rowCount;
+      }
+    }
+
     const gamesLost = gamesPlayed - gamesWon;
     const winPercentage = gamesPlayed > 0 ? Math.round((gamesWon / gamesPlayed) * 100) : 0;
 

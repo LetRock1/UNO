@@ -1,6 +1,7 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { AuthService } from '@app/services/auth.service';
+import { getActiveRoomUrl } from '@app/utils/room-route.util';
 
 export const authGuard: CanActivateFn = async (_route, state) => {
   const authService = inject(AuthService);
@@ -14,15 +15,9 @@ export const authGuard: CanActivateFn = async (_route, state) => {
     return router.createUrlTree(['/login']);
   }
 
-  // Redirect players directly back into an in-progress lobby or game after refresh/login
-  const active = authService.activeRoom();
-  if (active) {
-    const targetUrl =
-      active.status === 'active' ? `/game/${active.roomCode}` : `/lobby/${active.roomCode}`;
-    authService.clearActiveRoom();
-    if (!state.url.startsWith(targetUrl)) {
-      return router.createUrlTree([targetUrl]);
-    }
+  const activeRoomUrl = getActiveRoomUrl(authService.activeRoom());
+  if (activeRoomUrl && !state.url.startsWith(activeRoomUrl)) {
+    return router.createUrlTree([activeRoomUrl]);
   }
 
   return true;

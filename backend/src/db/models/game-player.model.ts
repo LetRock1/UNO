@@ -1,57 +1,46 @@
-import { DataTypes, Model, Optional, Sequelize } from 'sequelize';
+import {
+  BelongsTo,
+  Column,
+  DataType,
+  ForeignKey,
+  Model,
+  PrimaryKey,
+  Table,
+} from 'sequelize-typescript';
+import { GamePlayerResult } from '../../../../shared/enums/game-player-result.enum';
+import type { GamePlayerCreationAttributes, IGamePlayer } from '../interfaces/db.interface';
+import { Game } from './game.model';
+import { User } from './user.model';
 
-export interface GamePlayerAttributes {
-  id: string;
-  game_id: string;
-  user_id: string;
-  result: 'won' | 'lost' | 'cancelled';
-  cards_remaining: number;
-}
-
-export type GamePlayerCreationAttributes = Optional<GamePlayerAttributes, 'id'>;
-
+@Table({
+  tableName: 'game_players',
+  underscored: true,
+  timestamps: false,
+  indexes: [{ fields: ['user_id'] }],
+})
 export class GamePlayer
-  extends Model<GamePlayerAttributes, GamePlayerCreationAttributes>
-  implements GamePlayerAttributes
+  extends Model<IGamePlayer, GamePlayerCreationAttributes>
+  implements IGamePlayer
 {
-  declare id: string;
-  declare game_id: string;
-  declare user_id: string;
-  declare result: 'won' | 'lost' | 'cancelled';
-  declare cards_remaining: number;
-}
+  @PrimaryKey
+  @ForeignKey(() => Game)
+  @Column({ field: 'game_id', type: DataType.UUID, allowNull: false })
+  gameId: string;
 
-export function initGamePlayerModel(sequelize: Sequelize): typeof GamePlayer {
-  GamePlayer.init(
-    {
-      id: {
-        type: DataTypes.UUID,
-        defaultValue: DataTypes.UUIDV4,
-        primaryKey: true,
-      },
-      game_id: {
-        type: DataTypes.UUID,
-        allowNull: false,
-      },
-      user_id: {
-        type: DataTypes.UUID,
-        allowNull: false,
-      },
-      result: {
-        type: DataTypes.ENUM('won', 'lost', 'cancelled'),
-        allowNull: false,
-      },
-      cards_remaining: {
-        type: DataTypes.INTEGER,
-        allowNull: false,
-      },
-    },
-    {
-      sequelize,
-      tableName: 'game_players',
-      underscored: true,
-      timestamps: false,
-    },
-  );
-  return GamePlayer;
+  @PrimaryKey
+  @ForeignKey(() => User)
+  @Column({ field: 'user_id', type: DataType.UUID, allowNull: false })
+  userId: string;
+
+  @Column({ type: DataType.ENUM(...Object.values(GamePlayerResult)), allowNull: true })
+  result: GamePlayerResult | null;
+
+  @Column({ field: 'cards_remaining', type: DataType.INTEGER, allowNull: false })
+  cardsRemaining: number;
+
+  @BelongsTo(() => Game, { as: 'game' })
+  game: Game;
+
+  @BelongsTo(() => User, { as: 'user' })
+  user: User;
 }

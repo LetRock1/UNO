@@ -20,7 +20,9 @@
 
   <section class="card-box">
     <h3>Create a Room</h3>
-    <p>Start a new UNO lobby and share the 6-character room code with friends.</p>
+    <p>
+      Start a new UNO lobby and share the {{ roomCodeLength }}-character room code with friends.
+    </p>
     <button type="button" class="btn-primary" [disabled]="creating()" (click)="createRoom()">
       {{ creating() ? 'Creating...' : 'Create Room' }}
     </button>
@@ -29,14 +31,14 @@
   <section class="card-box">
     <h3>Join a Room</h3>
     <form class="join-form" [formGroup]="joinForm" (ngSubmit)="joinRoom()">
-      <label class="sr-only" for="room-code-input">6-character room code</label>
+      <label class="sr-only" for="room-code-input">{{ roomCodeLength }}-character room code</label>
       <input
         id="room-code-input"
         type="text"
         class="room-code-input"
         formControlName="roomCode"
-        placeholder="Enter 6-char room code"
-        maxlength="6"
+        [placeholder]="'Enter ' + roomCodeLength + '-char room code'"
+        [attr.maxlength]="roomCodeLength"
         aria-label="Room code"
       />
       <button type="submit" class="btn-success" [disabled]="joining() || joinForm.invalid">

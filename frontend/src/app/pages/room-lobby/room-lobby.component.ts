@@ -1,6 +1,8 @@
 import { Component, OnDestroy, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Subscription, timer } from 'rxjs';
+import { MAX_UNO_PLAYERS, MIN_UNO_PLAYERS } from '@shared/constants/uno.constants';
+import { RoomStatus } from '@shared/enums/room-status.enum';
 import { AuthService } from '@app/services/auth.service';
 import { SocketService } from '@app/services/socket.service';
 
@@ -13,6 +15,8 @@ export class RoomLobbyComponent implements OnInit, OnDestroy {
   readonly authService = inject(AuthService);
   readonly copied = signal(false);
   readonly joinError = signal<string | null>(null);
+  readonly maxPlayers = MAX_UNO_PLAYERS;
+  readonly minPlayers = MIN_UNO_PLAYERS;
   readonly socketService = inject(SocketService);
 
   readonly lobby = this.socketService.lobbyState;
@@ -20,7 +24,13 @@ export class RoomLobbyComponent implements OnInit, OnDestroy {
 
   readonly canStart = computed(() => {
     const state = this.lobby();
-    if (!state || state.players.length < 2 || state.players.length > 10) return false;
+    if (
+      !state ||
+      state.players.length < MIN_UNO_PLAYERS ||
+      state.players.length > MAX_UNO_PLAYERS
+    ) {
+      return false;
+    }
     return state.players.every((p) => p.isHost || p.ready);
   });
 
@@ -43,7 +53,7 @@ export class RoomLobbyComponent implements OnInit, OnDestroy {
   constructor() {
     effect(() => {
       const gs = this.socketService.gameState();
-      if (gs && gs.roomCode === this.roomCode && gs.status === 'active') {
+      if (gs && gs.roomCode === this.roomCode && gs.status === RoomStatus.ACTIVE) {
         void this.router.navigate(['/game', this.roomCode]);
       }
     });
@@ -57,6 +67,7 @@ export class RoomLobbyComponent implements OnInit, OnDestroy {
   }
 
   async ngOnInit(): Promise<void> {
+    this.authService.clearActiveRoom();
     this.roomCode = (this.route.snapshot.paramMap.get('roomCode') || '').toUpperCase();
     if (!this.roomCode) {
       await this.router.navigate(['/home']);
@@ -71,7 +82,7 @@ export class RoomLobbyComponent implements OnInit, OnDestroy {
       return;
     }
 
-    if (ack.status === 'active' || ack.status === 'finished') {
+    if (ack.status === RoomStatus.ACTIVE || ack.status === RoomStatus.FINISHED) {
       await this.router.navigate(['/game', this.roomCode]);
     }
   }

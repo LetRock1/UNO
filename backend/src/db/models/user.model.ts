@@ -1,57 +1,38 @@
-import { DataTypes, Model, Optional, Sequelize } from 'sequelize';
+import {
+  Column,
+  CreatedAt,
+  DataType,
+  HasMany,
+  Model,
+  Table,
+  UpdatedAt,
+} from 'sequelize-typescript';
+import type { IUser, UserCreationAttributes } from '../interfaces/db.interface';
+import { GamePlayer } from './game-player.model';
 
-export interface UserAttributes {
+@Table({
+  tableName: 'users',
+  underscored: true,
+  timestamps: true,
+})
+export class User extends Model<IUser, UserCreationAttributes> implements IUser {
+  @Column({ type: DataType.UUID, defaultValue: DataType.UUIDV4, primaryKey: true })
   id: string;
+
+  @Column({ type: DataType.STRING(50), allowNull: false, unique: true })
   username: string;
-  password_hash: string;
-  created_at?: Date;
-  updated_at?: Date;
-}
 
-export type UserCreationAttributes = Optional<UserAttributes, 'id' | 'created_at' | 'updated_at'>;
+  @Column({ field: 'password_hash', type: DataType.STRING(255), allowNull: false })
+  passwordHash: string;
 
-export class User extends Model<UserAttributes, UserCreationAttributes> implements UserAttributes {
-  declare id: string;
-  declare username: string;
-  declare password_hash: string;
-  declare created_at: Date;
-  declare updated_at: Date;
-}
+  @CreatedAt
+  @Column({ field: 'created_at', type: DataType.DATE, allowNull: false })
+  createdAt: Date;
 
-export function initUserModel(sequelize: Sequelize): typeof User {
-  User.init(
-    {
-      id: {
-        type: DataTypes.UUID,
-        defaultValue: DataTypes.UUIDV4,
-        primaryKey: true,
-      },
-      username: {
-        type: DataTypes.STRING(50),
-        allowNull: false,
-        unique: true,
-      },
-      password_hash: {
-        type: DataTypes.STRING(255),
-        allowNull: false,
-      },
-      created_at: {
-        type: DataTypes.DATE,
-        allowNull: false,
-      },
-      updated_at: {
-        type: DataTypes.DATE,
-        allowNull: false,
-      },
-    },
-    {
-      sequelize,
-      tableName: 'users',
-      underscored: true,
-      timestamps: true,
-      createdAt: 'created_at',
-      updatedAt: 'updated_at',
-    },
-  );
-  return User;
+  @UpdatedAt
+  @Column({ field: 'updated_at', type: DataType.DATE, allowNull: false })
+  updatedAt: Date;
+
+  @HasMany(() => GamePlayer, { as: 'gamePlayers' })
+  gamePlayers: GamePlayer[];
 }
