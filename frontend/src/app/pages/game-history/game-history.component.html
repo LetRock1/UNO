@@ -1,6 +1,6 @@
 <header class="top-nav">
   <strong>Game History</strong>
-  <nav class="nav-links" aria-label="History navigation">
+  <nav class="nav-links">
     <a routerLink="/home">Home</a>
     <a routerLink="/stats">Stats</a>
     <button type="button" (click)="logout()">Logout</button>
@@ -13,12 +13,7 @@
       <h2 class="history-title">Match History</h2>
       <div class="page-size-control">
         <label for="page-size-select">Rows per page</label>
-        <select
-          id="page-size-select"
-          [value]="limit()"
-          (change)="onPageSizeChange($event)"
-          aria-label="Matches per page"
-        >
+        <select id="page-size-select" [value]="limit()" (change)="onPageSizeChange($event)">
           @for (size of pageSizeOptions; track size) {
             <option [value]="size" [selected]="size === limit()">{{ size }}</option>
           }
@@ -27,9 +22,9 @@
     </div>
 
     @if (loading()) {
-      <p aria-live="polite">Loading history...</p>
+      <p>Loading history...</p>
     } @else if (error()) {
-      <p class="error-text" role="alert">{{ error() }}</p>
+      <p class="error-text">{{ error() }}</p>
     } @else if (history().length === 0) {
       <p>No completed matches yet.</p>
     } @else {
@@ -72,25 +67,15 @@
         </table>
       </div>
 
-      <nav class="pagination-bar" aria-label="History pagination">
+      <nav class="pagination-bar">
         <span class="pagination-summary">
           Page {{ page() }} of {{ totalPages() }} ({{ total() }} total)
         </span>
         <div class="pagination-buttons">
-          <button
-            type="button"
-            [disabled]="page() <= 1"
-            (click)="goToPage(page() - 1)"
-            aria-label="Previous page"
-          >
+          <button type="button" [disabled]="page() <= 1" (click)="goToPage(page() - 1)">
             Previous
           </button>
-          <button
-            type="button"
-            [disabled]="page() >= totalPages()"
-            (click)="goToPage(page() + 1)"
-            aria-label="Next page"
-          >
+          <button type="button" [disabled]="page() >= totalPages()" (click)="goToPage(page() + 1)">
             Next
           </button>
         </div>
