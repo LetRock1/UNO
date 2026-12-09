@@ -8,6 +8,7 @@ import {
 } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '@app/services/auth.service';
+import { getActiveRoomUrl } from '@app/utils/room-route.util';
 
 interface LoginFormControls {
   username: FormControl<string>;
@@ -43,11 +44,8 @@ export class LoginComponent {
     const { username, password } = this.form.getRawValue();
     try {
       const res = await this.authService.login(username, password);
-      if (res.activeRoom) {
-        const target =
-          res.activeRoom.status === 'active'
-            ? `/game/${res.activeRoom.roomCode}`
-            : `/lobby/${res.activeRoom.roomCode}`;
+      const target = getActiveRoomUrl(res.activeRoom);
+      if (target) {
         await this.router.navigateByUrl(target);
       } else {
         await this.router.navigate(['/home']);

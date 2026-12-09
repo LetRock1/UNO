@@ -1,6 +1,6 @@
 <header class="top-nav">
   <strong>Player Stats</strong>
-  <nav class="nav-links" aria-label="Stats navigation">
+  <nav class="nav-links">
     <a routerLink="/home">Home</a>
     <a routerLink="/history">History</a>
     <button type="button" (click)="logout()">Logout</button>
@@ -9,11 +9,11 @@
 
 <main class="page-container">
   @if (loading()) {
-    <div class="card-box" aria-live="polite">Loading stats...</div>
+    <div class="card-box">Loading stats...</div>
   } @else if (error()) {
-    <div class="card-box error-text" role="alert">{{ error() }}</div>
+    <div class="card-box error-text">{{ error() }}</div>
   } @else if (stats(); as currentStats) {
-    <section class="stats-grid" aria-label="Match statistics summary">
+    <section class="stats-grid">
       <div class="card-box">
         <div class="stat-label">Games Played</div>
         <div class="stat-value">{{ currentStats.gamesPlayed }}</div>

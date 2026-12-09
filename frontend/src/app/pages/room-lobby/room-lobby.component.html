@@ -1,6 +1,6 @@
 <header class="top-nav">
   <strong>UNO Lobby</strong>
-  <nav class="nav-links" aria-label="Lobby actions">
+  <nav class="nav-links">
     <span
       >Signed in as <strong>{{ authService.currentUser()?.username }}</strong></span
     >
@@ -10,14 +10,14 @@
 
 <main class="page-container">
   @if (joinError()) {
-    <div class="error-banner" role="alert" aria-live="polite">
+    <div class="error-banner">
       <span>{{ joinError() }}</span>
       <button type="button" (click)="goHome()">Back to Home</button>
     </div>
   }
 
   @if (socketService.lastError()) {
-    <div class="error-banner" role="alert" aria-live="polite">
+    <div class="error-banner">
       <span>{{ socketService.lastError() }}</span>
       <button type="button" (click)="socketService.clearError()">Dismiss</button>
     </div>
@@ -29,21 +29,18 @@
         <div>
           <h2 class="lobby-title">Room Code: {{ state.roomCode }}</h2>
           <p class="lobby-subtitle">
-            Share this code with up to 10 players. Need at least 2 players to start.
+            Share this code with up to {{ maxPlayers }} players. Need at least {{ minPlayers }}
+            players to start.
           </p>
         </div>
-        <button
-          type="button"
-          (click)="copyCode(state.roomCode)"
-          [attr.aria-label]="'Copy room code ' + state.roomCode"
-        >
+        <button type="button" (click)="copyCode(state.roomCode)">
           {{ copied() ? 'Copied' : 'Copy Code' }}
         </button>
       </div>
     </section>
 
     <section class="card-box">
-      <h3 class="players-heading">Players ({{ state.players.length }}/10)</h3>
+      <h3 class="players-heading">Players ({{ state.players.length }}/{{ maxPlayers }})</h3>
       <table class="data-table">
         <thead>
           <tr>
@@ -95,6 +92,6 @@
       </div>
     </section>
   } @else if (!joinError()) {
-    <div class="card-box" aria-live="polite">Connecting to lobby...</div>
+    <div class="card-box">Connecting to lobby...</div>
   }
 </main>

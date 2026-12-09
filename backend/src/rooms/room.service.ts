@@ -1,98 +1,72 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
-import { Sequelize } from 'sequelize';
-import { SEQUELIZE_TOKEN } from '../db/database.module';
-import { GamePlayer } from '../db/models/game-player.model';
-import { Game } from '../db/models/game.model';
+import { Injectable } from '@nestjs/common';
+import { MAX_UNO_PLAYERS, MIN_UNO_PLAYERS } from '../../../shared/constants/uno.constants';
+import { RoomStatus } from '../../../shared/enums/room-status.enum';
+import type {
+  IActiveRoomSummary,
+  ICreateRoomAck,
+  ILobbyState,
+} from '../../../shared/interfaces/room.interface';
 import { UnoService } from '../uno/uno.service';
-import { GameState } from '../uno/uno.types';
-
-export interface RoomSeat {
-  userId: string;
-  username: string;
-  socketId: string | null;
-  ready: boolean;
-  connected: boolean;
-  disconnectTimer: NodeJS.Timeout | null;
-  turnAutoPassTimer: NodeJS.Timeout | null;
-}
-
-export interface ForfeitedPlayer {
-  userId: string;
-  cardsRemaining: number;
-}
-
-export interface GameResultSummary {
-  winnerUserId: string;
-  winnerUsername: string;
-  status: 'completed' | 'forfeit';
-  durationSeconds: number;
-}
-
-export interface GameActionInfo {
-  seq: number;
-  type: 'PLAY' | 'DRAW' | 'PASS' | 'CATCH_UNO';
-  actorUserId: string;
-  actorUsername: string;
-  targetUserId: string | null;
-  targetUsername: string | null;
-  cardValue?: string;
-  chosenColor?: string;
-  drawCount?: number;
-}
-
-export interface RoomSession {
-  roomCode: string;
-  hostUserId: string;
-  status: 'waiting' | 'active' | 'finished';
-  seats: Map<string, RoomSeat>;
-  forfeitedPlayers: ForfeitedPlayer[];
-  rematchVotes: Set<string>;
-  startedAt: Date | null;
-  isPersisted: boolean;
-  lastEvent: string | null;
-  lastAction: GameActionInfo | null;
-  actionSeq: number;
-  result: GameResultSummary | null;
-}
+import {
+  buildGameStateRecipientsView,
+  buildLobbyStateView,
+  generateUniqueRoomCode,
+  hasConnectedRoomPlayer,
+  transferRoomHostIfNeeded,
+} from './helpers/room.helper';
+import type {
+  IGameStateRecipient,
+  IJoinRoomOutcome,
+  IRoomSeat,
+  IRoomSession,
+  ISocketDispatchPlan,
+  ISocketUser,
+} from './interfaces/room.interface';
 
 @Injectable()
 export class RoomService {
-  private readonly logger = new Logger(RoomService.name);
-  private readonly rooms = new Map<string, RoomSession>();
+  private readonly rooms = new Map<string, IRoomSession>();
+  private notifier: ((plan: ISocketDispatchPlan) => void) | null = null;
 
-  constructor(
-    private readonly unoService: UnoService,
-    @Inject(SEQUELIZE_TOKEN) private readonly sequelize: Sequelize,
-  ) {}
+  constructor(private readonly unoService: UnoService) {}
 
-  createRoom(hostUserId: string, hostUsername: string): RoomSession {
-    const roomCode = this.generateRoomCode();
-    const seats = new Map<string, RoomSeat>();
+  setNotifier(notifier: (plan: ISocketDispatchPlan) => void): void {
+    this.notifier = notifier;
+  }
 
-    const hostSeat: RoomSeat = {
-      userId: hostUserId,
-      username: hostUsername,
-      socketId: null,
+  emitPlan(plan: ISocketDispatchPlan): void {
+    this.notifier?.(plan);
+  }
+
+  getRoomEntries(): Array<[string, IRoomSession]> {
+    return Array.from(this.rooms.entries());
+  }
+
+  getRoom(roomCode: string): IRoomSession | undefined {
+    return this.rooms.get(roomCode.toUpperCase());
+  }
+
+  createRoom(user: ISocketUser, socketId: string): ICreateRoomAck {
+    const existing = this.findActiveRoomByUserId(user.id);
+    if (existing) {
+      return { ok: false, message: `Already in active room ${existing.roomCode}` };
+    }
+
+    const roomCode = generateUniqueRoomCode(this.rooms);
+    const seats = new Map<string, IRoomSeat>();
+    seats.set(user.id, {
+      userId: user.id,
+      username: user.username,
+      socketId,
       ready: true,
-      connected: false,
-      disconnectTimer: null,
-      turnAutoPassTimer: null,
-    };
+      connected: true,
+      disconnectedAt: null,
+    });
 
-    // Clean room if host never connects via socket after REST creation
-    hostSeat.disconnectTimer = setTimeout(() => {
-      const currentRoom = this.rooms.get(roomCode);
-      if (currentRoom && currentRoom.status === 'waiting' && !hostSeat.connected) {
-        this.deleteRoom(roomCode);
-      }
-    }, 15000);
-
-    seats.set(hostUserId, hostSeat);
-
-    const session: RoomSession = {
+    this.rooms.set(roomCode, {
       roomCode,
-      hostUserId,
-      status: 'waiting',
+      hostUserId: user.id,
+      status: RoomStatus.WAITING,
       seats,
       forfeitedPlayers: [],
       rematchVotes: new Set<string>(),
@@ -101,170 +75,136 @@ export class RoomService {
       lastEvent: null,
       lastAction: null,
       actionSeq: 0,
+      turnTimeout: null,
       result: null,
-    };
+    });
 
-    this.rooms.set(roomCode, session);
-    return session;
+    return { ok: true, roomCode };
   }
 
-  getRoom(roomCode: string): RoomSession | undefined {
-    return this.rooms.get(roomCode.toUpperCase());
-  }
-
-  findActiveRoomByUserId(
-    userId: string,
-  ): { roomCode: string; status: 'waiting' | 'active' } | null {
+  findActiveRoomByUserId(userId: string): IActiveRoomSummary | null {
     for (const room of this.rooms.values()) {
-      if ((room.status === 'waiting' || room.status === 'active') && room.seats.has(userId)) {
+      if (
+        (room.status === RoomStatus.WAITING || room.status === RoomStatus.ACTIVE) &&
+        room.seats.has(userId)
+      ) {
         return { roomCode: room.roomCode, status: room.status };
       }
     }
     return null;
   }
 
-  findRoomByUserId(userId: string): RoomSession | null {
+  joinRoom(user: ISocketUser, roomCode: string, socketId: string): IJoinRoomOutcome {
+    const room = this.getRoom(roomCode);
+    if (!room) {
+      return { ack: { ok: false, message: 'Room not found' } };
+    }
+
+    const existingSeat = room.seats.get(user.id);
+    if (existingSeat) {
+      existingSeat.socketId = socketId;
+      existingSeat.connected = true;
+      existingSeat.disconnectedAt = null;
+      return {
+        ack: { ok: true, status: room.status },
+        dispatch:
+          room.status === RoomStatus.WAITING
+            ? { lobbyRoom: room.roomCode }
+            : { gameRoom: room.roomCode },
+      };
+    }
+
+    const activeOther = this.findActiveRoomByUserId(user.id);
+    if (activeOther && activeOther.roomCode !== room.roomCode) {
+      return {
+        ack: { ok: false, message: `You are already in room ${activeOther.roomCode}` },
+      };
+    }
+    if (room.status !== RoomStatus.WAITING) {
+      return { ack: { ok: false, message: 'Game has already started' } };
+    }
+    if (room.seats.size >= MAX_UNO_PLAYERS) {
+      return { ack: { ok: false, message: `Room is full (max ${MAX_UNO_PLAYERS} players)` } };
+    }
+
+    room.seats.set(user.id, {
+      userId: user.id,
+      username: user.username,
+      socketId,
+      ready: false,
+      connected: true,
+      disconnectedAt: null,
+    });
+
+    return {
+      ack: { ok: true, status: room.status },
+      dispatch: { lobbyRoom: room.roomCode },
+    };
+  }
+
+  handleSocketDisconnect(userId: string, socketId: string): ISocketDispatchPlan | null {
+    const room = this.findRoomByUserId(userId);
+    const seat = room?.seats.get(userId);
+    if (!room || !seat) return null;
+
+    // Stale Socket Guard: ignore late disconnect from an older tab after fast refresh
+    if (seat.socketId !== socketId) return null;
+
+    if (room.status === RoomStatus.FINISHED) {
+      // Remove disconnected post-game players immediately so rematch is never blocked
+      room.seats.delete(userId);
+      room.rematchVotes.delete(userId);
+      transferRoomHostIfNeeded(room, userId);
+
+      if (room.seats.size < MIN_UNO_PLAYERS || !hasConnectedRoomPlayer(room)) {
+        const closedRoom = { roomCode: room.roomCode, reason: 'All other players left the room.' };
+        this.deleteRoom(room.roomCode);
+        return { closedRoom };
+      }
+      return { gameRoom: room.roomCode };
+    }
+
+    seat.connected = false;
+    seat.socketId = null;
+    seat.disconnectedAt = Date.now();
+
+    return room.status === RoomStatus.WAITING
+      ? { lobbyRoom: room.roomCode }
+      : { gameRoom: room.roomCode };
+  }
+
+  setPlayerReady(userId: string, roomCode: string, ready: boolean): ISocketDispatchPlan | null {
+    const room = this.getRoom(roomCode);
+    const seat = room?.seats.get(userId);
+    if (!room || room.status !== RoomStatus.WAITING || !seat) return null;
+
+    seat.ready = room.hostUserId === userId ? true : ready;
+    return { lobbyRoom: room.roomCode };
+  }
+
+  buildLobbyState(roomCode: string): ILobbyState | null {
+    const room = this.getRoom(roomCode);
+    return room ? buildLobbyStateView(room) : null;
+  }
+
+  buildGameStateRecipients(roomCode: string): IGameStateRecipient[] {
+    const room = this.getRoom(roomCode);
+    const game = room ? this.unoService.getGame(room.roomCode) : undefined;
+    return room && game ? buildGameStateRecipientsView(room, game) : [];
+  }
+
+  deleteRoom(roomCode: string): void {
+    const normalized = roomCode.toUpperCase();
+    this.rooms.delete(normalized);
+    this.unoService.deleteGame(normalized);
+  }
+
+  private findRoomByUserId(userId: string): IRoomSession | null {
     for (const room of this.rooms.values()) {
       if (room.seats.has(userId)) {
         return room;
       }
     }
     return null;
-  }
-
-  clearSeatTimers(seat: RoomSeat): void {
-    if (seat.disconnectTimer) {
-      clearTimeout(seat.disconnectTimer);
-      seat.disconnectTimer = null;
-    }
-    if (seat.turnAutoPassTimer) {
-      clearTimeout(seat.turnAutoPassTimer);
-      seat.turnAutoPassTimer = null;
-    }
-  }
-
-  clearAllRoomTimers(room: RoomSession): void {
-    for (const seat of room.seats.values()) {
-      this.clearSeatTimers(seat);
-    }
-  }
-
-  transferHostIfNeeded(room: RoomSession, leavingUserId: string): void {
-    if (room.hostUserId !== leavingUserId || room.seats.size === 0) {
-      return;
-    }
-    const nextHost = room.seats.values().next().value as RoomSeat;
-    room.hostUserId = nextHost.userId;
-    if (room.status === 'waiting') {
-      nextHost.ready = true;
-    }
-  }
-
-  deleteRoom(roomCode: string): void {
-    const room = this.rooms.get(roomCode);
-    if (room) {
-      this.clearAllRoomTimers(room);
-      this.rooms.delete(roomCode);
-    }
-    this.unoService.deleteGame(roomCode);
-  }
-
-  async persistMatch(
-    room: RoomSession,
-    game: GameState,
-    status: 'completed' | 'forfeit' | 'cancelled',
-  ): Promise<void> {
-    if (room.isPersisted) {
-      return;
-    }
-    if (status !== 'cancelled' && !game.winnerId) {
-      return;
-    }
-    room.isPersisted = true;
-    this.clearAllRoomTimers(room);
-
-    const finishedAt = new Date();
-    const startedAt = room.startedAt ?? finishedAt;
-    const durationSeconds = Math.max(
-      0,
-      Math.round((finishedAt.getTime() - startedAt.getTime()) / 1000),
-    );
-
-    room.status = 'finished';
-    if (status === 'cancelled') {
-      room.result = null;
-    } else {
-      const winnerUsername = room.seats.get(game.winnerId!)?.username ?? 'Winner';
-      room.result = {
-        winnerUserId: game.winnerId!,
-        winnerUsername,
-        status,
-        durationSeconds,
-      };
-    }
-
-    const seenUserIds = new Set<string>();
-    const playerRows: Array<{
-      game_id: string;
-      user_id: string;
-      result: 'won' | 'lost' | 'cancelled';
-      cards_remaining: number;
-    }> = [];
-
-    // Wrap Game + GamePlayer inserts in one transaction so partial match records never persist
-    try {
-      await this.sequelize.transaction(async (transaction) => {
-        const createdGame = await Game.create(
-          {
-            room_code: room.roomCode,
-            winner_user_id: status === 'cancelled' ? null : game.winnerId!,
-            status,
-            started_at: startedAt,
-            finished_at: finishedAt,
-            duration_seconds: durationSeconds,
-          },
-          { transaction },
-        );
-
-        for (const player of game.players) {
-          if (seenUserIds.has(player.id)) continue;
-          seenUserIds.add(player.id);
-          playerRows.push({
-            game_id: createdGame.id,
-            user_id: player.id,
-            result:
-              status === 'cancelled' ? 'cancelled' : player.id === game.winnerId ? 'won' : 'lost',
-            cards_remaining: player.hand.length,
-          });
-        }
-
-        for (const forfeited of room.forfeitedPlayers) {
-          if (seenUserIds.has(forfeited.userId)) continue;
-          seenUserIds.add(forfeited.userId);
-          playerRows.push({
-            game_id: createdGame.id,
-            user_id: forfeited.userId,
-            result: status === 'cancelled' ? 'cancelled' : 'lost',
-            cards_remaining: forfeited.cardsRemaining,
-          });
-        }
-
-        await GamePlayer.bulkCreate(playerRows, { transaction });
-      });
-    } catch (err: unknown) {
-      this.logger.error('Failed to persist match', err instanceof Error ? err.stack : String(err));
-    }
-  }
-
-  private generateRoomCode(): string {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    let code = '';
-    do {
-      code = '';
-      for (let i = 0; i < 6; i++) {
-        code += chars[Math.floor(Math.random() * chars.length)];
-      }
-    } while (this.rooms.has(code));
-    return code;
   }
 }

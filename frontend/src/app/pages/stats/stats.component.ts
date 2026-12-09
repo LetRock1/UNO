@@ -1,6 +1,6 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { UserStats } from '@app/models/uno.models';
+import type { IUserStatsResponse } from '@shared/interfaces/users.interface';
 import { AuthService } from '@app/services/auth.service';
 
 @Component({
@@ -13,7 +13,7 @@ export class StatsComponent implements OnInit {
   readonly authService = inject(AuthService);
   readonly error = signal<string | null>(null);
   readonly loading = signal(true);
-  readonly stats = signal<UserStats | null>(null);
+  readonly stats = signal<IUserStatsResponse | null>(null);
 
   async ngOnInit(): Promise<void> {
     try {

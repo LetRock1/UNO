@@ -3,7 +3,8 @@
   "compilerOptions": {
     "paths": {
       "@app/*": ["./src/app/*"],
-      "@env/*": ["./src/environments/*"]
+      "@env/*": ["./src/environments/*"],
+      "@shared/*": ["../shared/*"]
     },
     "strict": true,
     "noImplicitOverride": true,

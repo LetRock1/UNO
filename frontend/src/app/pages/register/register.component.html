@@ -3,26 +3,14 @@
   <form [formGroup]="form" (ngSubmit)="onSubmit()">
     <div class="form-group">
       <label for="username">Username (3-30 chars, letters/numbers/_)</label>
-      <input
-        id="username"
-        type="text"
-        formControlName="username"
-        autocomplete="username"
-        aria-required="true"
-      />
+      <input id="username" type="text" formControlName="username" autocomplete="username" />
     </div>
     <div class="form-group">
       <label for="password">Password (min 6 chars)</label>
-      <input
-        id="password"
-        type="password"
-        formControlName="password"
-        autocomplete="new-password"
-        aria-required="true"
-      />
+      <input id="password" type="password" formControlName="password" autocomplete="new-password" />
     </div>
     @if (errorMessage()) {
-      <div class="error-text" role="alert" aria-live="polite">{{ errorMessage() }}</div>
+      <div class="error-text">{{ errorMessage() }}</div>
     }
     <div class="form-actions">
       <button type="submit" class="btn-primary" [disabled]="loading() || form.invalid">

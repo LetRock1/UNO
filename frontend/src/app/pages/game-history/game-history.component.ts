@@ -1,7 +1,8 @@
 import { DatePipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { GameHistoryItem } from '@app/models/uno.models';
+import { GamePlayerResult } from '@shared/enums/game-player-result.enum';
+import type { IGameHistoryItem } from '@shared/interfaces/users.interface';
 import { AuthService } from '@app/services/auth.service';
 
 const PAGE_SIZE_OPTIONS: readonly number[] = [5, 10, 20, 50, 100];
@@ -13,9 +14,10 @@ const PAGE_SIZE_OPTIONS: readonly number[] = [5, 10, 20, 50, 100];
   styleUrl: './game-history.component.css',
 })
 export class GameHistoryComponent implements OnInit {
+  readonly GamePlayerResult = GamePlayerResult;
   readonly authService = inject(AuthService);
   readonly error = signal<string | null>(null);
-  readonly history = signal<GameHistoryItem[]>([]);
+  readonly history = signal<IGameHistoryItem[]>([]);
   readonly limit = signal(20);
   readonly loading = signal(true);
   readonly page = signal(1);
