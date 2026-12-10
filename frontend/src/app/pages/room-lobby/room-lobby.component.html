@@ -1,0 +1,77 @@
+<header class="top-nav">
+  <strong>UNO Lobby</strong>
+  <nav class="nav-links">
+    <span
+      >Signed in as <strong>{{ currentUsername() }}</strong></span
+    >
+    <button type="button" class="btn-danger" (click)="leaveRoom()">Leave Room</button>
+  </nav>
+</header>
+
+<main class="page-container">
+  @if (joinError()) {
+    <div class="error-banner">
+      <span>{{ joinError() }}</span>
+      <button type="button" (click)="goHome()">Back to Home</button>
+    </div>
+  }
+
+  @if (lastError()) {
+    <div class="error-banner">
+      <span>{{ lastError() }}</span>
+      <button type="button" (click)="clearError()">Dismiss</button>
+    </div>
+  }
+
+  @if (lobby(); as state) {
+    <section class="card-box">
+      <div class="lobby-header">
+        <div>
+          <h2 class="lobby-title">Room Code: {{ state.roomCode }}</h2>
+          <p class="lobby-subtitle">{{ lobbySubtitle }}</p>
+        </div>
+        <button type="button" (click)="copyCode(state.roomCode)">{{ copyLabel() }}</button>
+      </div>
+    </section>
+
+    <section class="card-box">
+      <h3 class="players-heading">{{ playersHeading() }}</h3>
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th scope="col">Username</th>
+            <th scope="col">Role</th>
+            <th scope="col">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (player of lobbyPlayers(); track player.userId) {
+            <tr>
+              <td>{{ player.displayName }}</td>
+              <td>
+                <span [class]="player.roleTagClass">{{ player.roleLabel }}</span>
+              </td>
+              <td>
+                <span [class]="player.statusTagClass">{{ player.statusLabel }}</span>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+
+      <div class="lobby-actions">
+        @if (isHost()) {
+          <button type="button" class="btn-primary" [disabled]="!canStart()" (click)="startGame()">
+            Start Game
+          </button>
+        } @else {
+          <button type="button" class="btn-success" (click)="toggleReady()">
+            {{ readyButtonLabel() }}
+          </button>
+        }
+      </div>
+    </section>
+  } @else if (!joinError()) {
+    <div class="card-box">Connecting to lobby...</div>
+  }
+</main>

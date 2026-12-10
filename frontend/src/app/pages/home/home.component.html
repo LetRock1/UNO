@@ -1,0 +1,45 @@
+<header class="top-nav">
+  <strong>UNO Multiplayer</strong>
+  <nav class="nav-links">
+    <span
+      >Signed in as <strong>{{ currentUsername() }}</strong></span
+    >
+    <a routerLink="/history">History</a>
+    <a routerLink="/stats">Stats</a>
+    <button type="button" (click)="logout()">Logout</button>
+  </nav>
+</header>
+
+<main class="page-container">
+  @if (errorMessage()) {
+    <div class="error-banner">
+      <span>{{ errorMessage() }}</span>
+      <button type="button" (click)="dismissError()">Dismiss</button>
+    </div>
+  }
+
+  <section class="card-box">
+    <h3>Create a Room</h3>
+    <p>{{ roomCodeDescription() }}</p>
+    <button type="button" class="btn-primary" [disabled]="creating()" (click)="createRoom()">
+      {{ createButtonLabel() }}
+    </button>
+  </section>
+
+  <section class="card-box">
+    <h3>Join a Room</h3>
+    <form class="join-form" [formGroup]="joinForm" (ngSubmit)="joinRoom()">
+      <input
+        id="room-code-input"
+        type="text"
+        class="room-code-input"
+        formControlName="roomCode"
+        [placeholder]="roomCodePlaceholder()"
+        [attr.maxlength]="roomCodeLength"
+      />
+      <button type="submit" class="btn-success" [disabled]="joining() || joinForm.invalid">
+        {{ joinButtonLabel() }}
+      </button>
+    </form>
+  </section>
+</main>
