@@ -34,8 +34,8 @@
             [class.offline]="opp.isOffline"
             [class.hit-shake]="opp.hasHit"
           >
-            @if (opp.hitBadgeText; as badge) {
-              <span class="hit-pill">{{ badge }}</span>
+            @if (opp.hitBadgeText) {
+              <span class="hit-pill">{{ opp.hitBadgeText }}</span>
             }
 
             <div class="opp-header">
@@ -154,13 +154,13 @@
               >
                 UNO!
               </button>
-              @if (vulnerableOpponentName(); as targetName) {
+              @if (vulnerableOpponentName()) {
                 <button
                   type="button"
                   class="btn-danger"
                   (click)="catchUno(vulnerableOpponentUserId())"
                 >
-                  Catch UNO ({{ targetName }})
+                  Catch UNO ({{ vulnerableOpponentName() }})
                 </button>
               }
             </div>

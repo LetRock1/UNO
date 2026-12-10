@@ -13,7 +13,9 @@ import { Subscription, timer } from 'rxjs';
 import { COPY_FEEDBACK_DURATION_MS } from '@app/constants/ui.constants';
 import type { ILobbyPlayerRowView } from '@app/interfaces/lobby.interface';
 import { AuthService } from '@app/services/auth.service';
-import { SocketService } from '@app/services/socket.service';
+import { GameService } from '@app/services/game.service';
+import { RoomService } from '@app/services/room.service';
+import { extractErrorMessage } from '@app/utils/error.util';
 import { getRoomRouteByStatus } from '@app/utils/room-route.util';
 import { MAX_UNO_PLAYERS, MIN_UNO_PLAYERS } from '@shared/constants/uno.constants';
 import { RoomStatus } from '@shared/enums/room-status.enum';
@@ -42,14 +44,15 @@ export class RoomLobbyComponent implements OnInit, OnDestroy {
 
   private readonly authService = inject(AuthService);
   private copyTimerSub: Subscription | null = null;
+  private readonly gameService = inject(GameService);
   private roomCode = '';
+  private readonly roomService = inject(RoomService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
-  private readonly socketService = inject(SocketService);
 
   constructor() {
-    this.lobby = this.socketService.lobbyState;
-    this.lastError = this.socketService.lastError;
+    this.lobby = this.roomService.lobbyState;
+    this.lastError = this.roomService.lastError;
     this.currentUsername = computed(() => this.authService.currentUser()?.username ?? '');
     this.myUserId = computed(() => this.authService.currentUser()?.id ?? '');
     this.canStart = computed(() => {
@@ -96,14 +99,14 @@ export class RoomLobbyComponent implements OnInit, OnDestroy {
     });
 
     effect(() => {
-      const gs = this.socketService.gameState();
+      const gs = this.gameService.gameState();
       if (gs && gs.roomCode === this.roomCode && gs.status === RoomStatus.ACTIVE) {
         void this.router.navigate(['/game', this.roomCode]);
       }
     });
 
     effect(() => {
-      const reason = this.socketService.closedReason();
+      const reason = this.roomService.closedReason();
       if (reason) {
         void this.router.navigate(['/home']);
       }
@@ -118,12 +121,12 @@ export class RoomLobbyComponent implements OnInit, OnDestroy {
     this.copyTimerSub?.unsubscribe();
     // Only clear activeRoom if we are not transitioning directly to /game/:roomCode
     if (!this.router.url.startsWith(`/game/${this.roomCode}`)) {
-      this.socketService.setActiveRoom(null);
+      this.roomService.setActiveRoom(null);
     }
   }
 
   clearError(): void {
-    this.socketService.clearError();
+    this.roomService.clearError();
   }
 
   copyCode(code: string): void {
@@ -136,41 +139,48 @@ export class RoomLobbyComponent implements OnInit, OnDestroy {
   }
 
   goHome(): void {
-    this.socketService.setActiveRoom(null);
+    this.roomService.setActiveRoom(null);
     void this.router.navigate(['/home']);
   }
 
   leaveRoom(): void {
-    this.socketService.leaveRoom(this.roomCode);
+    this.gameService.reset();
+    this.roomService.leaveRoom(this.roomCode);
     void this.router.navigate(['/home']);
   }
 
   startGame(): void {
-    this.socketService.startGame(this.roomCode);
+    this.roomService.startGame(this.roomCode);
   }
 
   toggleReady(): void {
-    this.socketService.setReady(this.roomCode, !this.myReady());
+    this.roomService.setReady(this.roomCode, !this.myReady());
   }
 
   private async initializeLobby(): Promise<void> {
-    this.socketService.clearActiveRoomHint();
-    this.roomCode = (this.route.snapshot.paramMap.get('roomCode') || '').toUpperCase();
-    if (!this.roomCode) {
-      await this.router.navigate(['/home']);
-      return;
-    }
+    this.roomService.clearActiveRoomHint();
+    this.roomCode = (this.route.snapshot.paramMap.get('roomCode') || '').trim().toUpperCase();
 
-    this.socketService.setActiveRoom(this.roomCode);
-    const ack = await this.socketService.joinRoom(this.roomCode);
-    if (!ack.ok) {
-      this.socketService.setActiveRoom(null);
-      this.joinError.set(ack.message || 'Unable to join room');
-      return;
-    }
+    try {
+      if (!this.roomCode) {
+        await this.router.navigate(['/home']);
+        return;
+      }
 
-    if (ack.status === RoomStatus.ACTIVE || ack.status === RoomStatus.FINISHED) {
-      await this.router.navigateByUrl(getRoomRouteByStatus(this.roomCode, ack.status));
+      this.roomService.setActiveRoom(this.roomCode);
+      const ack = await this.roomService.joinRoom(this.roomCode);
+      if (!ack.ok) {
+        this.roomService.setActiveRoom(null);
+        this.joinError.set(ack.message || 'Unable to join room');
+        return;
+      }
+
+      if (ack.status === RoomStatus.ACTIVE || ack.status === RoomStatus.FINISHED) {
+        await this.router.navigateByUrl(getRoomRouteByStatus(this.roomCode, ack.status));
+      }
+    } catch (err: unknown) {
+      this.roomService.setActiveRoom(null);
+      this.joinError.set(extractErrorMessage(err, 'Unable to join room'));
     }
   }
 }

@@ -43,7 +43,7 @@ export class RoomService {
   }
 
   getRoom(roomCode: string): IRoomSession | undefined {
-    return this.rooms.get(roomCode.toUpperCase());
+    return this.rooms.get(roomCode.trim().toUpperCase());
   }
 
   createRoom(user: ISocketUser, socketId: string): ICreateRoomAck {
@@ -194,7 +194,7 @@ export class RoomService {
   }
 
   deleteRoom(roomCode: string): void {
-    const normalized = roomCode.toUpperCase();
+    const normalized = roomCode.trim().toUpperCase();
     this.rooms.delete(normalized);
     this.unoService.deleteGame(normalized);
   }

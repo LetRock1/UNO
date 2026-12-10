@@ -7,4 +7,4 @@ export const CLIENT_SOCKET_EVENTS = {
   DISCONNECT: 'disconnect',
   CONNECT_ERROR: 'connect_error',
   ERROR: 'error',
-} as const;
+};

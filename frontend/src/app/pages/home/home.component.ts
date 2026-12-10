@@ -3,7 +3,8 @@ import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angula
 import { Router, RouterLink } from '@angular/router';
 import type { IJoinRoomFormControls } from '@app/interfaces/home.interface';
 import { AuthService } from '@app/services/auth.service';
-import { SocketService } from '@app/services/socket.service';
+import { RoomService } from '@app/services/room.service';
+import { extractErrorMessage } from '@app/utils/error.util';
 import { getRoomRouteByStatus } from '@app/utils/room-route.util';
 import { ROOM_CODE_LENGTH } from '@shared/constants/room.constants';
 
@@ -27,8 +28,8 @@ export class HomeComponent {
 
   private readonly authService = inject(AuthService);
   private readonly fb = inject(FormBuilder);
+  private readonly roomService = inject(RoomService);
   private readonly router = inject(Router);
-  private readonly socketService = inject(SocketService);
 
   constructor() {
     this.joinForm = this.fb.nonNullable.group({
@@ -57,12 +58,14 @@ export class HomeComponent {
     this.errorMessage.set(null);
 
     try {
-      const ack = await this.socketService.createRoom();
+      const ack = await this.roomService.createRoom();
       if (!ack.ok || !ack.roomCode) {
         this.errorMessage.set(ack.message || 'Could not create room');
         return;
       }
       await this.router.navigate(['/lobby', ack.roomCode]);
+    } catch (err: unknown) {
+      this.errorMessage.set(extractErrorMessage(err, 'Could not create room'));
     } finally {
       this.creating.set(false);
     }
@@ -79,18 +82,24 @@ export class HomeComponent {
 
     const code = this.joinForm.getRawValue().roomCode.trim().toUpperCase();
     try {
-      const ack = await this.socketService.joinRoom(code);
+      const ack = await this.roomService.joinRoom(code);
       if (!ack.ok) {
         this.errorMessage.set(ack.message || 'Could not join room');
         return;
       }
       await this.router.navigateByUrl(getRoomRouteByStatus(code, ack.status));
+    } catch (err: unknown) {
+      this.errorMessage.set(extractErrorMessage(err, 'Could not join room'));
     } finally {
       this.joining.set(false);
     }
   }
 
   async logout(): Promise<void> {
-    await this.authService.logout();
+    try {
+      await this.authService.logout();
+    } catch (err: unknown) {
+      this.errorMessage.set(extractErrorMessage(err, 'Logout failed'));
+    }
   }
 }

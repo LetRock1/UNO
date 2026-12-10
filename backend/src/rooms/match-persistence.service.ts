@@ -31,8 +31,12 @@ export class MatchPersistenceService {
       return;
     }
 
-    const { startedAt, finishedAt } = this.finalizeRoomMatch(room, game, status);
-    await this.saveMatchToDatabase(room, game, status, startedAt, finishedAt);
+    try {
+      const { startedAt, finishedAt } = this.finalizeRoomMatch(room, game, status);
+      await this.saveMatchToDatabase(room, game, status, startedAt, finishedAt);
+    } catch (err: unknown) {
+      this.logger.error('Failed to persist match', err instanceof Error ? err.stack : String(err));
+    }
   }
 
   private finalizeRoomMatch(

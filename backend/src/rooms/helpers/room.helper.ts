@@ -7,14 +7,19 @@ import type { IGameState } from '../../uno/interfaces/uno.interface';
 import { ROOM_CODE_CHARS } from '../constants/rooms.constants';
 import type { IGameStateRecipient, IRoomSeat, IRoomSession } from '../interfaces/room.interface';
 
-export function generateUniqueRoomCode(existingRooms: ReadonlyMap<string, IRoomSession>): string {
+function buildRandomRoomCode(): string {
   let code = '';
-  do {
-    code = '';
-    for (let i = 0; i < ROOM_CODE_LENGTH; i++) {
-      code += ROOM_CODE_CHARS[Math.floor(Math.random() * ROOM_CODE_CHARS.length)];
-    }
-  } while (existingRooms.has(code));
+  for (let i = 0; i < ROOM_CODE_LENGTH; i++) {
+    code += ROOM_CODE_CHARS[Math.floor(Math.random() * ROOM_CODE_CHARS.length)];
+  }
+  return code;
+}
+
+export function generateUniqueRoomCode(existingRooms: ReadonlyMap<string, IRoomSession>): string {
+  let code = buildRandomRoomCode();
+  while (existingRooms.has(code)) {
+    code = buildRandomRoomCode();
+  }
   return code;
 }
 

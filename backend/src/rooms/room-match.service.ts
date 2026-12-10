@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import {
   DRAW_TWO_PENALTY_CARDS,
   MAX_UNO_PLAYERS,
@@ -28,6 +28,8 @@ import { RoomService } from './room.service';
 
 @Injectable()
 export class RoomMatchService {
+  private readonly logger = new Logger(RoomMatchService.name);
+
   constructor(
     private readonly roomService: RoomService,
     private readonly unoService: UnoService,
@@ -48,17 +50,7 @@ export class RoomMatchService {
       }
     }
 
-    this.unoService.createGame(room.roomCode, Array.from(room.seats.keys()));
-    room.status = RoomStatus.ACTIVE;
-    room.startedAt = new Date();
-    room.isPersisted = false;
-    room.forfeitedPlayers = [];
-    room.rematchVotes.clear();
-    room.result = null;
-    room.actionSeq = 0;
-    room.lastAction = null;
-    room.turnTimeout = null;
-    room.lastEvent = 'Game started.';
+    this.startNewRound(room, Array.from(room.seats.keys()), 'Game started.');
     return { gameRoom: room.roomCode };
   }
 
@@ -199,17 +191,7 @@ export class RoomMatchService {
       remainingIds.length >= MIN_UNO_PLAYERS &&
       remainingIds.every((id) => room.rematchVotes.has(id))
     ) {
-      room.isPersisted = false;
-      room.forfeitedPlayers = [];
-      room.rematchVotes.clear();
-      room.result = null;
-      room.actionSeq = 0;
-      room.lastAction = null;
-      room.turnTimeout = null;
-      room.startedAt = new Date();
-      room.status = RoomStatus.ACTIVE;
-      room.lastEvent = 'Rematch started.';
-      this.unoService.createGame(room.roomCode, remainingIds);
+      this.startNewRound(room, remainingIds, 'Rematch started.');
     }
 
     return { gameRoom: room.roomCode };
@@ -251,25 +233,32 @@ export class RoomMatchService {
   async handleTimedOutDisconnect(room: IRoomSession, seat: IRoomSeat): Promise<void> {
     if (room.status !== RoomStatus.ACTIVE || seat.connected) return;
 
-    // Save as cancelled in history if all players disconnected, then clean up room
-    if (!hasConnectedRoomPlayer(room)) {
-      const game = this.unoService.getGame(room.roomCode);
-      if (game) {
-        await this.matchPersistenceService.persistMatch(room, game, GameStatus.CANCELLED);
+    try {
+      // Save as cancelled in history if all players disconnected, then clean up room
+      if (!hasConnectedRoomPlayer(room)) {
+        const game = this.unoService.getGame(room.roomCode);
+        if (game) {
+          await this.matchPersistenceService.persistMatch(room, game, GameStatus.CANCELLED);
+        }
+        this.roomService.deleteRoom(room.roomCode);
+        return;
       }
-      this.roomService.deleteRoom(room.roomCode);
-      return;
-    }
 
-    room.seats.delete(seat.userId);
-    transferRoomHostIfNeeded(room, seat.userId);
-    const plan = await this.forfeitSeatFromActiveMatch(
-      room,
-      seat.userId,
-      `${seat.username} disconnected and forfeited.`,
-    );
-    if (plan) {
-      this.roomService.emitPlan(plan);
+      room.seats.delete(seat.userId);
+      transferRoomHostIfNeeded(room, seat.userId);
+      const plan = await this.forfeitSeatFromActiveMatch(
+        room,
+        seat.userId,
+        `${seat.username} disconnected and forfeited.`,
+      );
+      if (plan) {
+        this.roomService.emitPlan(plan);
+      }
+    } catch (err: unknown) {
+      this.logger.error(
+        `Failed to handle timed-out disconnect for room ${room.roomCode}`,
+        err instanceof Error ? err.stack : String(err),
+      );
     }
   }
 
@@ -300,6 +289,20 @@ export class RoomMatchService {
       }
       return null;
     }
+  }
+
+  private startNewRound(room: IRoomSession, playerIds: string[], lastEvent: string): void {
+    this.unoService.createGame(room.roomCode, playerIds);
+    room.status = RoomStatus.ACTIVE;
+    room.startedAt = new Date();
+    room.isPersisted = false;
+    room.forfeitedPlayers = [];
+    room.rematchVotes.clear();
+    room.result = null;
+    room.actionSeq = 0;
+    room.lastAction = null;
+    room.turnTimeout = null;
+    room.lastEvent = lastEvent;
   }
 
   private requireActiveRoom(roomCode: string): IRoomSession {

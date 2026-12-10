@@ -57,12 +57,14 @@ export class RoomTimeoutService implements OnModuleInit, OnModuleDestroy {
   private sweepWaitingRoom(room: IRoomSession, now: number): void {
     let changed = false;
     for (const seat of Array.from(room.seats.values())) {
-      if (!seat.connected && seat.disconnectedAt !== null) {
-        if (now - seat.disconnectedAt >= LOBBY_DISCONNECT_GRACE_MS) {
-          room.seats.delete(seat.userId);
-          transferRoomHostIfNeeded(room, seat.userId);
-          changed = true;
-        }
+      if (
+        !seat.connected &&
+        seat.disconnectedAt !== null &&
+        now - seat.disconnectedAt >= LOBBY_DISCONNECT_GRACE_MS
+      ) {
+        room.seats.delete(seat.userId);
+        transferRoomHostIfNeeded(room, seat.userId);
+        changed = true;
       }
     }
 
@@ -77,14 +79,16 @@ export class RoomTimeoutService implements OnModuleInit, OnModuleDestroy {
 
   private sweepActiveRoom(room: IRoomSession, now: number): void {
     for (const seat of Array.from(room.seats.values())) {
-      if (!seat.connected && seat.disconnectedAt !== null) {
-        if (now - seat.disconnectedAt >= ACTIVE_DISCONNECT_GRACE_MS) {
-          this.sweepingRooms.add(room.roomCode);
-          void this.roomMatchService.handleTimedOutDisconnect(room, seat).finally(() => {
-            this.sweepingRooms.delete(room.roomCode);
-          });
-          return;
-        }
+      if (
+        !seat.connected &&
+        seat.disconnectedAt !== null &&
+        now - seat.disconnectedAt >= ACTIVE_DISCONNECT_GRACE_MS
+      ) {
+        this.sweepingRooms.add(room.roomCode);
+        void this.roomMatchService.handleTimedOutDisconnect(room, seat).finally(() => {
+          this.sweepingRooms.delete(room.roomCode);
+        });
+        return;
       }
     }
 

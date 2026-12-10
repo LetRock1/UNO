@@ -107,10 +107,14 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
     @MessageBody() payload: RoomCodeDto,
   ): Promise<void> {
     const user = client.data.user as ISocketUser;
-    await client.leave(payload.roomCode);
-    const plan = await this.roomMatchService.leaveRoom(user, payload.roomCode);
-    if (plan) {
-      this.dispatchPlan(plan);
+    try {
+      await client.leave(payload.roomCode);
+      const plan = await this.roomMatchService.leaveRoom(user, payload.roomCode);
+      if (plan) {
+        this.dispatchPlan(plan);
+      }
+    } catch (err: unknown) {
+      this.emitSocketError(client, 'GAME_ERROR', err, 'Failed to leave room');
     }
   }
 

@@ -24,7 +24,9 @@ import type {
   ITopDiscardViewModel,
 } from '@app/interfaces/game-board.interface';
 import { AuthService } from '@app/services/auth.service';
-import { SocketService } from '@app/services/socket.service';
+import { GameService } from '@app/services/game.service';
+import { RoomService } from '@app/services/room.service';
+import { extractErrorMessage } from '@app/utils/error.util';
 import {
   buildActionFeedback,
   buildHandCardViews,
@@ -82,6 +84,7 @@ export class GameBoardComponent implements OnInit, OnDestroy {
   private readonly authService = inject(AuthService);
   private bannerTimerSub: Subscription | null = null;
   private dealTimerSub: Subscription | null = null;
+  private readonly gameService = inject(GameService);
   private hasSeenInitialHand = false;
   private readonly hitBadgeText = signal<string | null>(null);
   private readonly hitTargetUserId = signal<string | null>(null);
@@ -89,13 +92,13 @@ export class GameBoardComponent implements OnInit, OnDestroy {
   private newCardsTimerSub: Subscription | null = null;
   private readonly newlyArrivedIds = signal<Set<string>>(new Set());
   private prevHandIds = new Set<string>();
+  private readonly roomService = inject(RoomService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
-  private readonly socketService = inject(SocketService);
 
   constructor() {
-    this.gameState = this.socketService.gameState;
-    this.lastError = this.socketService.lastError;
+    this.gameState = this.gameService.gameState;
+    this.lastError = this.roomService.lastError;
     this.currentUsername = computed(() => this.authService.currentUser()?.username ?? '');
 
     this.isFinished = computed(() => this.gameState()?.status === RoomStatus.FINISHED);
@@ -180,8 +183,8 @@ export class GameBoardComponent implements OnInit, OnDestroy {
 
     effect(() => this.syncGameStateEffects());
     effect(() => {
-      if (this.socketService.closedReason()) {
-        this.socketService.clearActiveRoomHint();
+      if (this.roomService.closedReason()) {
+        this.roomService.clearActiveRoomHint();
         void this.router.navigate(['/home']);
       }
     });
@@ -195,7 +198,7 @@ export class GameBoardComponent implements OnInit, OnDestroy {
     this.dealTimerSub?.unsubscribe();
     this.newCardsTimerSub?.unsubscribe();
     this.bannerTimerSub?.unsubscribe();
-    this.socketService.setActiveRoom(null);
+    this.roomService.setActiveRoom(null);
   }
 
   cancelLeaveRoom(): void {
@@ -208,39 +211,40 @@ export class GameBoardComponent implements OnInit, OnDestroy {
 
   catchUno(targetUserId: string | null): void {
     if (!targetUserId) return;
-    this.socketService.catchUno(this.roomCode, targetUserId);
+    this.gameService.catchUno(this.roomCode, targetUserId);
   }
 
   chooseWildColor(color: CardColor): void {
     const cardId = this.pendingWildCardId();
     if (!cardId) return;
     this.pendingWildCardId.set(null);
-    this.socketService.playCard(this.roomCode, cardId, color);
+    this.gameService.playCard(this.roomCode, cardId, color);
   }
 
   clearSocketError(): void {
-    this.socketService.clearError();
+    this.roomService.clearError();
   }
 
   confirmLeaveRoom(): void {
     this.showLeaveConfirm.set(false);
-    this.socketService.leaveRoom(this.roomCode);
+    this.gameService.reset();
+    this.roomService.leaveRoom(this.roomCode);
     void this.router.navigate(['/home']);
   }
 
   declareUno(): void {
-    this.socketService.declareUno(this.roomCode);
+    this.gameService.declareUno(this.roomCode);
   }
 
   drawCard(): void {
     if (!this.canDrawCard()) return;
     this.pendingWildCardId.set(null);
-    this.socketService.drawCard(this.roomCode);
+    this.gameService.drawCard(this.roomCode);
   }
 
   goHome(): void {
-    this.socketService.setActiveRoom(null);
-    this.socketService.clearActiveRoomHint();
+    this.roomService.setActiveRoom(null);
+    this.roomService.clearActiveRoomHint();
     void this.router.navigate(['/home']);
   }
 
@@ -265,17 +269,17 @@ export class GameBoardComponent implements OnInit, OnDestroy {
       return;
     }
 
-    this.socketService.playCard(this.roomCode, card.id);
+    this.gameService.playCard(this.roomCode, card.id);
   }
 
   passTurn(): void {
     if (!this.canPassTurn()) return;
     this.pendingWildCardId.set(null);
-    this.socketService.passTurn(this.roomCode);
+    this.gameService.passTurn(this.roomCode);
   }
 
   voteRematch(): void {
-    this.socketService.voteRematch(this.roomCode);
+    this.gameService.voteRematch(this.roomCode);
   }
 
   // Track newly added card IDs so drawn/penalty cards glow briefly without shifting layout
@@ -301,23 +305,29 @@ export class GameBoardComponent implements OnInit, OnDestroy {
   }
 
   private async initializeRoom(): Promise<void> {
-    this.socketService.clearActiveRoomHint();
-    this.roomCode = (this.route.snapshot.paramMap.get('roomCode') || '').toUpperCase();
-    if (!this.roomCode) {
-      await this.router.navigate(['/home']);
-      return;
-    }
+    this.roomService.clearActiveRoomHint();
+    this.roomCode = (this.route.snapshot.paramMap.get('roomCode') || '').trim().toUpperCase();
 
-    this.socketService.setActiveRoom(this.roomCode);
-    const ack = await this.socketService.joinRoom(this.roomCode);
-    if (!ack.ok) {
-      this.socketService.setActiveRoom(null);
-      this.joinError.set(ack.message || 'Unable to join game');
-      return;
-    }
+    try {
+      if (!this.roomCode) {
+        await this.router.navigate(['/home']);
+        return;
+      }
 
-    if (ack.status === RoomStatus.WAITING) {
-      await this.router.navigateByUrl(getRoomRouteByStatus(this.roomCode, ack.status));
+      this.roomService.setActiveRoom(this.roomCode);
+      const ack = await this.roomService.joinRoom(this.roomCode);
+      if (!ack.ok) {
+        this.roomService.setActiveRoom(null);
+        this.joinError.set(ack.message || 'Unable to join game');
+        return;
+      }
+
+      if (ack.status === RoomStatus.WAITING) {
+        await this.router.navigateByUrl(getRoomRouteByStatus(this.roomCode, ack.status));
+      }
+    } catch (err: unknown) {
+      this.roomService.setActiveRoom(null);
+      this.joinError.set(extractErrorMessage(err, 'Unable to join game'));
     }
   }
 

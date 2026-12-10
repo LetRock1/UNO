@@ -11,8 +11,8 @@ import {
 import { CardColor } from '../../../shared/enums/card-color.enum';
 import { CardValue } from '../../../shared/enums/card-value.enum';
 import { isCardPlayable } from '../../../shared/helpers/card.helper';
-import type { ICard } from '../../../shared/interfaces/uno.interface';
 import { buildUnoDeck, shuffleCards } from './helpers/deck.helper';
+import { dealCardsToPlayer, drawCardFromPile, getShiftedPlayerIndex } from './helpers/uno.helper';
 import type {
   IDrawCardResult,
   IGameState,
@@ -94,10 +94,11 @@ export class UnoService {
       throw new Error('Card cannot be played on current discard');
     }
 
-    if (card.color === CardColor.WILD) {
-      if (!chosenColor || !STANDARD_CARD_COLORS.includes(chosenColor)) {
-        throw new Error('Must choose a valid color for a Wild card');
-      }
+    if (
+      card.color === CardColor.WILD &&
+      (!chosenColor || !STANDARD_CARD_COLORS.includes(chosenColor))
+    ) {
+      throw new Error('Must choose a valid color for a Wild card');
     }
 
     currentPlayer.hand.splice(cardIndex, 1);
@@ -108,12 +109,7 @@ export class UnoService {
 
     // Winning with +2 or +4 still deals the penalty cards to the next player before ending
     if (currentPlayer.hand.length === 0) {
-      let affectedPlayerId: string | null = null;
-      if (card.value === CardValue.DRAW_TWO) {
-        affectedPlayerId = this.giveCardsToNextPlayer(game, DRAW_TWO_PENALTY_CARDS);
-      } else if (card.value === CardValue.WILD_DRAW_FOUR) {
-        affectedPlayerId = this.giveCardsToNextPlayer(game, WILD_DRAW_FOUR_PENALTY_CARDS);
-      }
+      const affectedPlayerId = this.applyWinningPenalty(game, card.value);
       game.winnerId = playerId;
       return { game, playedCard: card, affectedPlayerId };
     }
@@ -122,31 +118,7 @@ export class UnoService {
       game.unoVulnerablePlayerIds.push(playerId);
     }
 
-    let affectedPlayerId: string | null = null;
-    const nextPlayerId = this.getNextPlayerId(game);
-
-    // In a 2-player match Reverse acts as Skip so the current player goes again
-    if (card.value === CardValue.REVERSE) {
-      game.direction = (game.direction * -1) as 1 | -1;
-      if (game.players.length === 2) {
-        affectedPlayerId = nextPlayerId;
-        this.advanceTurn(game, 2);
-      } else {
-        this.advanceTurn(game, 1);
-      }
-    } else if (card.value === CardValue.SKIP) {
-      affectedPlayerId = nextPlayerId;
-      this.advanceTurn(game, 2);
-    } else if (card.value === CardValue.DRAW_TWO) {
-      affectedPlayerId = this.giveCardsToNextPlayer(game, DRAW_TWO_PENALTY_CARDS);
-      this.advanceTurn(game, 2);
-    } else if (card.value === CardValue.WILD_DRAW_FOUR) {
-      affectedPlayerId = this.giveCardsToNextPlayer(game, WILD_DRAW_FOUR_PENALTY_CARDS);
-      this.advanceTurn(game, 2);
-    } else {
-      this.advanceTurn(game, 1);
-    }
-
+    const affectedPlayerId = this.applyCardTurnEffect(game, card.value);
     return { game, playedCard: card, affectedPlayerId };
   }
 
@@ -164,16 +136,17 @@ export class UnoService {
 
     game.unoVulnerablePlayerIds = game.unoVulnerablePlayerIds.filter((id) => id !== playerId);
 
-    const drawnCard = this.drawFromPile(game);
+    const drawnCard = drawCardFromPile(game);
     const topDiscard = game.discardPile[game.discardPile.length - 1];
 
-    // Hold turn if the single drawn card is playable; player may play only that card or pass
     if (drawnCard) {
       currentPlayer.hand.push(drawnCard);
-      if (topDiscard && isCardPlayable(drawnCard, topDiscard, game.activeColor)) {
-        game.drawnPlayableCardId = drawnCard.id;
-        return { game, drawnCard, canPlayDrawn: true };
-      }
+    }
+
+    // Hold turn if the single drawn card is playable; player may play only that card or pass
+    if (drawnCard && topDiscard && isCardPlayable(drawnCard, topDiscard, game.activeColor)) {
+      game.drawnPlayableCardId = drawnCard.id;
+      return { game, drawnCard, canPlayDrawn: true };
     }
 
     this.advanceTurn(game, 1);
@@ -225,12 +198,7 @@ export class UnoService {
       throw new Error('No UNO violation to catch');
     }
 
-    for (let i = 0; i < UNO_CATCH_PENALTY_CARDS; i++) {
-      const card = this.drawFromPile(game);
-      if (card) {
-        target.hand.push(card);
-      }
-    }
+    dealCardsToPlayer(game, target, UNO_CATCH_PENALTY_CARDS);
 
     game.unoVulnerablePlayerIds = game.unoVulnerablePlayerIds.filter((id) => id !== targetUserId);
     return game;
@@ -275,6 +243,51 @@ export class UnoService {
     return { game, cardsRemaining };
   }
 
+  private applyWinningPenalty(game: IGameState, value: CardValue): string | null {
+    if (value === CardValue.DRAW_TWO) {
+      return this.giveCardsToNextPlayer(game, DRAW_TWO_PENALTY_CARDS);
+    }
+    if (value === CardValue.WILD_DRAW_FOUR) {
+      return this.giveCardsToNextPlayer(game, WILD_DRAW_FOUR_PENALTY_CARDS);
+    }
+    return null;
+  }
+
+  private applyCardTurnEffect(game: IGameState, value: CardValue): string | null {
+    const nextPlayerId = this.getNextPlayerId(game);
+
+    // In a 2-player match Reverse acts as Skip so the current player goes again
+    if (value === CardValue.REVERSE) {
+      game.direction = (game.direction * -1) as 1 | -1;
+      if (game.players.length === 2) {
+        this.advanceTurn(game, 2);
+        return nextPlayerId;
+      }
+      this.advanceTurn(game, 1);
+      return null;
+    }
+
+    if (value === CardValue.SKIP) {
+      this.advanceTurn(game, 2);
+      return nextPlayerId;
+    }
+
+    if (value === CardValue.DRAW_TWO) {
+      const affected = this.giveCardsToNextPlayer(game, DRAW_TWO_PENALTY_CARDS);
+      this.advanceTurn(game, 2);
+      return affected;
+    }
+
+    if (value === CardValue.WILD_DRAW_FOUR) {
+      const affected = this.giveCardsToNextPlayer(game, WILD_DRAW_FOUR_PENALTY_CARDS);
+      this.advanceTurn(game, 2);
+      return affected;
+    }
+
+    this.advanceTurn(game, 1);
+    return null;
+  }
+
   private requireActiveGame(roomCode: string): IGameState {
     const game = this.games.get(roomCode);
     if (!game) {
@@ -287,47 +300,23 @@ export class UnoService {
   }
 
   private advanceTurn(game: IGameState, steps: number): void {
-    const len = game.players.length;
-    if (len === 0) return;
-    game.currentPlayerIndex =
-      (((game.currentPlayerIndex + game.direction * steps) % len) + len) % len;
+    const nextIdx = getShiftedPlayerIndex(game, steps);
+    if (nextIdx !== null) {
+      game.currentPlayerIndex = nextIdx;
+    }
   }
 
   private getNextPlayerId(game: IGameState): string | null {
-    const len = game.players.length;
-    if (len === 0) return null;
-    const nextIdx = (((game.currentPlayerIndex + game.direction) % len) + len) % len;
-    return game.players[nextIdx]?.id ?? null;
+    const nextIdx = getShiftedPlayerIndex(game, 1);
+    return nextIdx !== null ? (game.players[nextIdx]?.id ?? null) : null;
   }
 
   private giveCardsToNextPlayer(game: IGameState, count: number): string | null {
-    const len = game.players.length;
-    if (len === 0) return null;
-    const nextIdx = (((game.currentPlayerIndex + game.direction) % len) + len) % len;
+    const nextIdx = getShiftedPlayerIndex(game, 1);
+    if (nextIdx === null) return null;
     const target = game.players[nextIdx];
-    for (let i = 0; i < count; i++) {
-      const card = this.drawFromPile(game);
-      if (card) {
-        target.hand.push(card);
-      }
-    }
+    dealCardsToPlayer(game, target, count);
     game.unoVulnerablePlayerIds = game.unoVulnerablePlayerIds.filter((id) => id !== target.id);
     return target.id;
-  }
-
-  private drawFromPile(game: IGameState): ICard | null {
-    // Recycle all discards except the top card back into the draw pile when exhausted
-    if (game.drawPile.length === 0) {
-      if (game.discardPile.length <= 1) {
-        return null;
-      }
-      const topCard = game.discardPile.pop()!;
-      const recycled = game.discardPile.splice(0);
-      game.discardPile = [topCard];
-      game.drawPile = shuffleCards(recycled);
-    }
-
-    const card = game.drawPile.pop();
-    return card ?? null;
   }
 }
