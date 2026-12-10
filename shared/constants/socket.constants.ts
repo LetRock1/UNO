@@ -1,0 +1,16 @@
+export const SOCKET_EVENTS = {
+  ROOM_CREATE: 'room:create',
+  ROOM_JOIN: 'room:join',
+  ROOM_LEAVE: 'room:leave',
+  ROOM_CLOSED: 'room:closed',
+  PLAYER_READY: 'player:ready',
+  LOBBY_STATE: 'lobby:state',
+  GAME_START: 'game:start',
+  GAME_PLAY_CARD: 'game:play-card',
+  GAME_DRAW_CARD: 'game:draw-card',
+  GAME_PASS_TURN: 'game:pass-turn',
+  GAME_DECLARE_UNO: 'game:declare-uno',
+  GAME_CATCH_UNO: 'game:catch-uno',
+  GAME_REMATCH: 'game:rematch',
+  GAME_STATE: 'game:state',
+} as const;

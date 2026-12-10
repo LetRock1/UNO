@@ -1,29 +1,22 @@
-import { Component, inject, signal } from '@angular/core';
-import {
-  FormBuilder,
-  FormControl,
-  FormGroup,
-  ReactiveFormsModule,
-  Validators,
-} from '@angular/forms';
+import { Component, Signal, computed, inject, signal } from '@angular/core';
+import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import type { IAuthFormControls } from '@app/interfaces/auth.interface';
 import { AuthService } from '@app/services/auth.service';
+import { extractErrorMessage } from '@app/utils/error.util';
 import { getActiveRoomUrl } from '@app/utils/room-route.util';
-
-interface LoginFormControls {
-  username: FormControl<string>;
-  password: FormControl<string>;
-}
 
 @Component({
   selector: 'app-login',
   imports: [ReactiveFormsModule, RouterLink],
   templateUrl: './login.component.html',
+  styleUrl: '../../styles/auth.css',
 })
 export class LoginComponent {
   readonly errorMessage = signal<string | null>(null);
-  readonly form: FormGroup<LoginFormControls>;
+  form: FormGroup<IAuthFormControls>;
   readonly loading = signal(false);
+  readonly submitLabel: Signal<string>;
 
   private readonly authService = inject(AuthService);
   private readonly fb = inject(FormBuilder);
@@ -34,6 +27,7 @@ export class LoginComponent {
       username: ['', [Validators.required]],
       password: ['', [Validators.required]],
     });
+    this.submitLabel = computed(() => (this.loading() ? 'Logging in...' : 'Login'));
   }
 
   async onSubmit(): Promise<void> {
@@ -45,13 +39,9 @@ export class LoginComponent {
     try {
       const res = await this.authService.login(username, password);
       const target = getActiveRoomUrl(res.activeRoom);
-      if (target) {
-        await this.router.navigateByUrl(target);
-      } else {
-        await this.router.navigate(['/home']);
-      }
+      await this.router.navigateByUrl(target ?? '/home');
     } catch (err: unknown) {
-      this.errorMessage.set(this.authService.extractErrorMessage(err, 'Login failed'));
+      this.errorMessage.set(extractErrorMessage(err, 'Login failed'));
     } finally {
       this.loading.set(false);
     }

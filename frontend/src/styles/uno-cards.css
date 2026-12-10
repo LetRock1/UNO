@@ -1,0 +1,329 @@
+.color-badge {
+  display: inline-block;
+  padding: 3px var(--space-md);
+  border-radius: var(--radius-pill);
+  font-weight: 800;
+  font-size: var(--font-size-xs);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+}
+
+.wild-options {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-md);
+}
+
+.color-pick-btn {
+  border: 1px solid var(--color-text-primary);
+  min-width: 84px;
+}
+
+.callout-slot {
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.action-callout {
+  padding: var(--space-xs) var(--space-lg);
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-sm);
+  font-weight: 800;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+  animation: bannerPop 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tone-penalty {
+  background: var(--color-danger);
+  border: 2px solid var(--color-error-border);
+}
+
+.tone-skip {
+  background: #ef6c00;
+}
+
+.tone-reverse {
+  background: #6a1b9a;
+}
+
+.tone-wild {
+  background: var(--color-text-primary);
+  border: 2px solid var(--color-text-inverse);
+}
+
+.tone-draw {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.draw-pile-btn,
+.uno-card {
+  width: 84px;
+  height: 120px;
+  border-radius: var(--radius-md);
+  border: 2px solid rgba(255, 255, 255, 0.92);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.draw-pile-btn {
+  background: linear-gradient(155deg, #2b2f36 0%, #15171b 100%);
+  color: var(--color-text-inverse);
+  flex-direction: column;
+  gap: var(--space-xs);
+  box-shadow:
+    3px 3px 0 #d5dbe1,
+    6px 6px 0 rgba(0, 0, 0, 0.35);
+  transition:
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.2s ease;
+}
+
+.draw-pile-btn.can-draw {
+  box-shadow:
+    0 0 18px rgba(253, 216, 53, 0.45),
+    3px 3px 0 #d5dbe1;
+}
+
+.draw-pile-btn.can-draw:hover:not(:disabled) {
+  transform: translateY(-6px);
+}
+
+.draw-pile-btn.dealing-deck {
+  animation: pulseAlert 0.3s ease infinite alternate;
+}
+
+.deck-emblem {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 1px;
+  background: var(--color-danger);
+  padding: 2px var(--space-sm);
+  border-radius: var(--radius-pill);
+}
+
+.pile-title {
+  font-weight: 800;
+  font-size: var(--font-size-base);
+}
+
+.pile-count {
+  font-size: 11px;
+  color: #cfd8dc;
+}
+
+.uno-card {
+  position: relative;
+  font-weight: 800;
+  transition:
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.2s ease,
+    opacity 0.2s ease;
+}
+
+.card-value {
+  font-size: var(--font-size-lg);
+}
+
+.discard-pop {
+  animation: discardFlight 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hand-card.playable {
+  border-color: var(--color-text-inverse);
+  transform: translateY(-10px);
+  box-shadow: 0 10px 20px rgba(0, 0, 0, 0.34);
+}
+
+.hand-card.playable:hover {
+  transform: translateY(-15px) scale(1.04);
+}
+
+.hand-card:disabled {
+  opacity: 0.48;
+  transform: none;
+}
+
+.hand-card.dealing {
+  animation: dealCard 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(var(--deal-idx, 0) * 115ms);
+}
+
+.hand-card.new-card {
+  box-shadow:
+    0 0 0 3px var(--color-turn-gold),
+    0 10px 22px rgba(0, 0, 0, 0.36);
+  animation: cardArrive 0.52s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.new-badge {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--color-turn-gold);
+  color: var(--color-text-dark);
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px var(--space-sm);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-text-dark);
+}
+
+.badge-RED,
+.card-RED {
+  background: linear-gradient(160deg, var(--color-uno-red-start) 0%, var(--color-uno-red-end) 100%);
+  color: var(--color-text-inverse);
+}
+
+.badge-YELLOW,
+.card-YELLOW {
+  background: linear-gradient(
+    160deg,
+    var(--color-uno-yellow-start) 0%,
+    var(--color-uno-yellow-end) 100%
+  );
+  color: var(--color-text-dark);
+}
+
+.badge-GREEN,
+.card-GREEN {
+  background: linear-gradient(
+    160deg,
+    var(--color-uno-green-start) 0%,
+    var(--color-uno-green-end) 100%
+  );
+  color: var(--color-text-inverse);
+}
+
+.badge-BLUE,
+.card-BLUE {
+  background: linear-gradient(
+    160deg,
+    var(--color-uno-blue-start) 0%,
+    var(--color-uno-blue-end) 100%
+  );
+  color: var(--color-text-inverse);
+}
+
+.card-WILD {
+  background: linear-gradient(
+    160deg,
+    var(--color-uno-wild-start) 0%,
+    var(--color-uno-wild-end) 100%
+  );
+  color: var(--color-text-inverse);
+}
+
+.discard-ring-RED {
+  box-shadow:
+    0 0 0 var(--space-xs) var(--color-uno-red-ring),
+    0 10px 24px rgba(0, 0, 0, 0.4);
+}
+
+.discard-ring-YELLOW {
+  box-shadow:
+    0 0 0 var(--space-xs) var(--color-uno-yellow-ring),
+    0 10px 24px rgba(0, 0, 0, 0.4);
+}
+
+.discard-ring-GREEN {
+  box-shadow:
+    0 0 0 var(--space-xs) var(--color-uno-green-ring),
+    0 10px 24px rgba(0, 0, 0, 0.4);
+}
+
+.discard-ring-BLUE {
+  box-shadow:
+    0 0 0 var(--space-xs) var(--color-uno-blue-ring),
+    0 10px 24px rgba(0, 0, 0, 0.4);
+}
+
+@keyframes dealCard {
+  from {
+    opacity: 0;
+    transform: translateY(-85px) scale(0.6) rotate(-8deg);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1) rotate(0);
+  }
+}
+
+@keyframes cardArrive {
+  0% {
+    opacity: 0;
+    transform: translateY(-56px) scale(0.75);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(5px) scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes discardFlight {
+  from {
+    opacity: 0.65;
+    transform: translateY(60px) scale(1.16) rotate(-5deg);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1) rotate(0);
+  }
+}
+
+@keyframes bannerPop {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes badgePop {
+  0% {
+    transform: scale(0.4);
+  }
+  70% {
+    transform: scale(1.22);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes pulseAlert {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.06);
+  }
+}
+
+@keyframes hitShake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-6px);
+  }
+  50% {
+    transform: translateX(6px);
+  }
+  75% {
+    transform: translateX(-4px);
+  }
+}

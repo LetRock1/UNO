@@ -12,24 +12,14 @@
     <div class="card-box">Loading stats...</div>
   } @else if (error()) {
     <div class="card-box error-text">{{ error() }}</div>
-  } @else if (stats(); as currentStats) {
+  } @else if (statCards().length > 0) {
     <section class="stats-grid">
-      <div class="card-box">
-        <div class="stat-label">Games Played</div>
-        <div class="stat-value">{{ currentStats.gamesPlayed }}</div>
-      </div>
-      <div class="card-box">
-        <div class="stat-label">Games Won</div>
-        <div class="stat-value stat-won">{{ currentStats.gamesWon }}</div>
-      </div>
-      <div class="card-box">
-        <div class="stat-label">Games Lost</div>
-        <div class="stat-value stat-lost">{{ currentStats.gamesLost }}</div>
-      </div>
-      <div class="card-box">
-        <div class="stat-label">Win Percentage</div>
-        <div class="stat-value">{{ currentStats.winPercentage }}%</div>
-      </div>
+      @for (card of statCards(); track card.label) {
+        <div class="card-box">
+          <div class="stat-label">{{ card.label }}</div>
+          <div [class]="card.valueClass">{{ card.value }}</div>
+        </div>
+      }
     </section>
   }
 </main>

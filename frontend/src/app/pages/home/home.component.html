@@ -2,7 +2,7 @@
   <strong>UNO Multiplayer</strong>
   <nav class="nav-links">
     <span
-      >Signed in as <strong>{{ authService.currentUser()?.username }}</strong></span
+      >Signed in as <strong>{{ currentUsername() }}</strong></span
     >
     <a routerLink="/history">History</a>
     <a routerLink="/stats">Stats</a>
@@ -14,17 +14,15 @@
   @if (errorMessage()) {
     <div class="error-banner">
       <span>{{ errorMessage() }}</span>
-      <button type="button" (click)="errorMessage.set(null)">Dismiss</button>
+      <button type="button" (click)="dismissError()">Dismiss</button>
     </div>
   }
 
   <section class="card-box">
     <h3>Create a Room</h3>
-    <p>
-      Start a new UNO lobby and share the {{ roomCodeLength }}-character room code with friends.
-    </p>
+    <p>{{ roomCodeDescription() }}</p>
     <button type="button" class="btn-primary" [disabled]="creating()" (click)="createRoom()">
-      {{ creating() ? 'Creating...' : 'Create Room' }}
+      {{ createButtonLabel() }}
     </button>
   </section>
 
@@ -36,11 +34,11 @@
         type="text"
         class="room-code-input"
         formControlName="roomCode"
-        [placeholder]="'Enter ' + roomCodeLength + '-char room code'"
+        [placeholder]="roomCodePlaceholder()"
         [attr.maxlength]="roomCodeLength"
       />
       <button type="submit" class="btn-success" [disabled]="joining() || joinForm.invalid">
-        {{ joining() ? 'Joining...' : 'Join Room' }}
+        {{ joinButtonLabel() }}
       </button>
     </form>
   </section>

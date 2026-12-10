@@ -1,7 +1,7 @@
 import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { InjectModel } from '@nestjs/sequelize';
-import * as bcrypt from 'bcrypt';
+import { compare, hash } from 'bcrypt';
 import { col, fn, where } from 'sequelize';
 import { User } from '../db/models/user.model';
 import { RoomService } from '../rooms/room.service';
@@ -22,7 +22,7 @@ export class AuthService {
       throw new ConflictException('Username is already taken');
     }
 
-    const passwordHash = await bcrypt.hash(password, BCRYPT_SALT_ROUNDS);
+    const passwordHash = await hash(password, BCRYPT_SALT_ROUNDS);
     const user = await this.userModel.create({ username, passwordHash });
 
     return {
@@ -37,7 +37,7 @@ export class AuthService {
       throw new UnauthorizedException('Invalid username or password');
     }
 
-    const valid = await bcrypt.compare(password, user.passwordHash);
+    const valid = await compare(password, user.passwordHash);
     if (!valid) {
       throw new UnauthorizedException('Invalid username or password');
     }

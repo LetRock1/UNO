@@ -19,7 +19,7 @@
     }
     <div class="form-actions">
       <button type="submit" class="btn-primary" [disabled]="loading() || form.invalid">
-        {{ loading() ? 'Logging in...' : 'Login' }}
+        {{ submitLabel() }}
       </button>
     </div>
   </form>

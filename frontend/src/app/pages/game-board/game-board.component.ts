@@ -1,23 +1,45 @@
-import { Component, OnDestroy, OnInit, computed, effect, inject, signal } from '@angular/core';
+import {
+  Component,
+  OnDestroy,
+  OnInit,
+  Signal,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Subscription, timer } from 'rxjs';
-import { MIN_UNO_PLAYERS, STANDARD_CARD_COLORS } from '@shared/constants/uno.constants';
-import { CardColor } from '@shared/enums/card-color.enum';
-import { CardValue } from '@shared/enums/card-value.enum';
-import { GameActionType } from '@shared/enums/game-action-type.enum';
-import { GameStatus } from '@shared/enums/game-status.enum';
-import { RoomStatus } from '@shared/enums/room-status.enum';
-import { isCardPlayable } from '@shared/helpers/card.helper';
-import type { IGameActionInfo } from '@shared/interfaces/room.interface';
-import type { ICard } from '@shared/interfaces/uno.interface';
+import {
+  ACTION_BANNER_DURATION_MS,
+  DEAL_ANIMATION_DURATION_MS,
+  DIRECTION_CLOCKWISE_LABEL,
+  DIRECTION_COUNTER_CLOCKWISE_LABEL,
+  NEW_CARD_HIGHLIGHT_DURATION_MS,
+} from '@app/constants/ui.constants';
+import type {
+  IActionBanner,
+  IHandCardViewModel,
+  IOpponentViewModel,
+  ITopDiscardViewModel,
+} from '@app/interfaces/game-board.interface';
 import { AuthService } from '@app/services/auth.service';
 import { SocketService } from '@app/services/socket.service';
-
-interface ActionBanner {
-  seq: number;
-  text: string;
-  tone: 'penalty' | 'skip' | 'reverse' | 'wild' | 'draw';
-}
+import {
+  buildActionFeedback,
+  buildHandCardViews,
+  buildLeaveWarningMessage,
+  buildOpponentViews,
+  buildTopDiscardView,
+  isHandCardPlayable,
+} from '@app/utils/game-board.util';
+import { getRoomRouteByStatus } from '@app/utils/room-route.util';
+import { MIN_UNO_PLAYERS, STANDARD_CARD_COLORS } from '@shared/constants/uno.constants';
+import { CardColor } from '@shared/enums/card-color.enum';
+import { GameStatus } from '@shared/enums/game-status.enum';
+import { RoomStatus } from '@shared/enums/room-status.enum';
+import type { IGameActionInfo, IGameStateView } from '@shared/interfaces/room.interface';
+import type { ICard } from '@shared/interfaces/uno.interface';
 
 @Component({
   selector: 'app-game-board',
@@ -25,168 +47,148 @@ interface ActionBanner {
   styleUrl: './game-board.component.css',
 })
 export class GameBoardComponent implements OnInit, OnDestroy {
-  readonly GameStatus = GameStatus;
-  readonly RoomStatus = RoomStatus;
-  readonly actionBanner = signal<ActionBanner | null>(null);
-  readonly authService = inject(AuthService);
+  readonly actionBanner = signal<IActionBanner | null>(null);
+  readonly activeColorBadgeClass: Signal<string>;
+  readonly bannerToneClass: Signal<string>;
+  readonly canDeclareUno: Signal<boolean>;
+  readonly canDrawCard: Signal<boolean>;
+  readonly canPassTurn: Signal<boolean>;
+  readonly canVoteRematch: Signal<boolean>;
+  readonly currentTurnUsername: Signal<string>;
+  readonly currentUsername: Signal<string>;
   readonly dealingCards = signal(false);
-  readonly hitBadgeText = signal<string | null>(null);
-  readonly hitTargetUserId = signal<string | null>(null);
+  readonly directionLabel: Signal<string>;
+  readonly gameOverStatusLabel: Signal<string>;
+  readonly gameState: Signal<IGameStateView | null>;
+  readonly handCardViews: Signal<IHandCardViewModel[]>;
+  readonly hasVotedRematch: Signal<boolean>;
+  readonly hitTargetIsMe: Signal<boolean>;
+  readonly isFinished: Signal<boolean>;
+  readonly isMyTurn: Signal<boolean>;
   readonly joinError = signal<string | null>(null);
-  readonly minPlayers = MIN_UNO_PLAYERS;
-  readonly newlyArrivedIds = signal<Set<string>>(new Set());
+  readonly lastError: Signal<string | null>;
+  readonly leaveWarningMessage: Signal<string>;
+  readonly opponentViews: Signal<IOpponentViewModel[]>;
   readonly pendingWildCardId = signal<string | null>(null);
+  readonly rematchButtonLabel: Signal<string>;
+  roomCode = '';
   readonly showLeaveConfirm = signal(false);
-  readonly socketService = inject(SocketService);
+  readonly topDiscardView: Signal<ITopDiscardViewModel | null>;
+  readonly turnStatusLabel: Signal<string>;
+  readonly vulnerableOpponentName: Signal<string | null>;
+  readonly vulnerableOpponentUserId: Signal<string | null>;
   readonly wildColors = STANDARD_CARD_COLORS;
 
-  roomCode = '';
-
-  readonly gameState = this.socketService.gameState;
-
-  readonly canDeclareUno = computed(() => {
-    const gs = this.gameState();
-    return Boolean(
-      gs && gs.status === RoomStatus.ACTIVE && gs.unoVulnerableUserIds.includes(gs.myUserId),
-    );
-  });
-
-  readonly isMyTurn = computed(() => {
-    const gs = this.gameState();
-    return Boolean(gs && gs.status === RoomStatus.ACTIVE && gs.currentTurnUserId === gs.myUserId);
-  });
-
-  readonly canPassTurn = computed(() => {
-    const gs = this.gameState();
-    return Boolean(this.isMyTurn() && gs?.drawnPlayableCardId);
-  });
-
-  readonly currentTurnUsername = computed(() => {
-    const gs = this.gameState();
-    if (!gs || !gs.currentTurnUserId) return '';
-    return gs.players.find((p) => p.userId === gs.currentTurnUserId)?.username ?? 'Player';
-  });
-
-  readonly discardAnimKey = computed(() => {
-    const gs = this.gameState();
-    if (!gs?.topDiscard) return 'none';
-    const seq = gs.lastAction?.type === GameActionType.PLAY ? gs.lastAction.seq : 0;
-    return `${gs.topDiscard.id}_${seq}`;
-  });
-
-  readonly hasVotedRematch = computed(() => {
-    const gs = this.gameState();
-    if (!gs) return false;
-    return gs.rematchVotes.includes(gs.myUserId);
-  });
-
-  readonly rematchButtonLabel = computed(() => {
-    const gs = this.gameState();
-    if (!gs) return 'Rematch';
-    const prefix = this.hasVotedRematch() ? 'Voted Rematch' : 'Rematch';
-    return `${prefix} (${gs.rematchVotes.length}/${gs.players.length})`;
-  });
-
-  readonly turnStatusLabel = computed(() => {
-    if (this.canPassTurn()) {
-      return 'Play drawn card or Pass';
-    }
-    return this.isMyTurn() ? 'Your Turn' : `Waiting for ${this.currentTurnUsername()}`;
-  });
-
-  readonly leaveWarningMessage = computed(() => {
-    const gs = this.gameState();
-    if (!gs || gs.status !== RoomStatus.ACTIVE) return '';
-    const others = gs.players.filter((p) => p.userId !== gs.myUserId);
-    if (others.length <= 1) {
-      const oppName = others[0]?.username || 'your opponent';
-      return `If you leave now, you will forfeit the match and ${oppName} will win immediately.`;
-    }
-    return `If you leave now, you will forfeit your hand and drop out of this ${gs.players.length}-player match. The remaining players will continue without you.`;
-  });
-
-  readonly opponents = computed(() => {
-    const gs = this.gameState();
-    if (!gs) return [];
-    return gs.players.filter((p) => p.userId !== gs.myUserId);
-  });
-
-  readonly vulnerableOpponent = computed(() => {
-    const gs = this.gameState();
-    if (!gs || gs.status !== RoomStatus.ACTIVE) return null;
-    const targetId = gs.unoVulnerableUserIds.find((id) => id !== gs.myUserId);
-    if (!targetId) return null;
-    return gs.players.find((p) => p.userId === targetId) ?? null;
-  });
-
+  private readonly authService = inject(AuthService);
   private bannerTimerSub: Subscription | null = null;
   private dealTimerSub: Subscription | null = null;
   private hasSeenInitialHand = false;
+  private readonly hitBadgeText = signal<string | null>(null);
+  private readonly hitTargetUserId = signal<string | null>(null);
   private lastActionSeq = 0;
   private newCardsTimerSub: Subscription | null = null;
+  private readonly newlyArrivedIds = signal<Set<string>>(new Set());
   private prevHandIds = new Set<string>();
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly socketService = inject(SocketService);
 
   constructor() {
-    effect(() => {
+    this.gameState = this.socketService.gameState;
+    this.lastError = this.socketService.lastError;
+    this.currentUsername = computed(() => this.authService.currentUser()?.username ?? '');
+
+    this.isFinished = computed(() => this.gameState()?.status === RoomStatus.FINISHED);
+    this.isMyTurn = computed(() => {
       const gs = this.gameState();
-      if (!gs) return;
-
-      if (gs.status === RoomStatus.FINISHED) {
-        this.pendingWildCardId.set(null);
-        this.showLeaveConfirm.set(false);
-      }
-
-      // Trigger initial or rematch deal-in animation whenever a fresh game state starts
-      if (!gs.lastAction && !this.hasSeenInitialHand && gs.status === RoomStatus.ACTIVE) {
-        this.triggerDealAnimation(gs.myHand.length);
-      } else if (!gs.lastAction && this.lastActionSeq !== 0) {
-        this.lastActionSeq = 0;
-        this.hasSeenInitialHand = false;
-        this.newlyArrivedIds.set(new Set());
-        this.actionBanner.set(null);
-        this.hitTargetUserId.set(null);
-        this.hitBadgeText.set(null);
-        this.triggerDealAnimation(gs.myHand.length);
-      }
-
-      this.detectNewCards(gs.myHand, gs.lastAction);
-
-      if (gs.lastAction && gs.lastAction.seq !== this.lastActionSeq) {
-        this.lastActionSeq = gs.lastAction.seq;
-        this.triggerActionFeedback(gs.lastAction, gs.myUserId);
-      }
+      return Boolean(gs && gs.status === RoomStatus.ACTIVE && gs.currentTurnUserId === gs.myUserId);
+    });
+    this.canDeclareUno = computed(() => {
+      const gs = this.gameState();
+      return Boolean(
+        gs && gs.status === RoomStatus.ACTIVE && gs.unoVulnerableUserIds.includes(gs.myUserId),
+      );
+    });
+    this.canPassTurn = computed(() =>
+      Boolean(this.isMyTurn() && this.gameState()?.drawnPlayableCardId),
+    );
+    this.canDrawCard = computed(() => this.isMyTurn() && !this.canPassTurn());
+    this.hasVotedRematch = computed(() => {
+      const gs = this.gameState();
+      return Boolean(gs && gs.rematchVotes.includes(gs.myUserId));
+    });
+    this.canVoteRematch = computed(() => {
+      const gs = this.gameState();
+      return Boolean(gs && !this.hasVotedRematch() && gs.players.length >= MIN_UNO_PLAYERS);
     });
 
+    this.currentTurnUsername = computed(() => {
+      const gs = this.gameState();
+      if (!gs || !gs.currentTurnUserId) return '';
+      return gs.players.find((p) => p.userId === gs.currentTurnUserId)?.username ?? 'Player';
+    });
+    this.directionLabel = computed(() =>
+      this.gameState()?.direction === 1
+        ? DIRECTION_CLOCKWISE_LABEL
+        : DIRECTION_COUNTER_CLOCKWISE_LABEL,
+    );
+    this.activeColorBadgeClass = computed(() => {
+      const color = this.gameState()?.activeColor ?? CardColor.WILD;
+      return `color-badge badge-${color}`;
+    });
+    this.bannerToneClass = computed(() => {
+      const banner = this.actionBanner();
+      return banner ? `action-callout tone-${banner.tone}` : '';
+    });
+    this.gameOverStatusLabel = computed(() =>
+      this.gameState()?.result?.status === GameStatus.FORFEIT ? 'Forfeit' : 'Completed',
+    );
+    this.rematchButtonLabel = computed(() => {
+      const gs = this.gameState();
+      if (!gs) return 'Rematch';
+      const prefix = this.hasVotedRematch() ? 'Voted Rematch' : 'Rematch';
+      return `${prefix} (${gs.rematchVotes.length}/${gs.players.length})`;
+    });
+    this.turnStatusLabel = computed(() => {
+      if (this.canPassTurn()) return 'Play drawn card or Pass';
+      return this.isMyTurn() ? 'Your Turn' : `Waiting for ${this.currentTurnUsername()}`;
+    });
+    this.hitTargetIsMe = computed(() => {
+      const gs = this.gameState();
+      return Boolean(gs && this.hitTargetUserId() === gs.myUserId);
+    });
+
+    this.vulnerableOpponentUserId = computed(() => {
+      const gs = this.gameState();
+      if (!gs || gs.status !== RoomStatus.ACTIVE) return null;
+      return gs.unoVulnerableUserIds.find((id) => id !== gs.myUserId) ?? null;
+    });
+    this.vulnerableOpponentName = computed(() => {
+      const gs = this.gameState();
+      const targetId = this.vulnerableOpponentUserId();
+      if (!gs || !targetId) return null;
+      return gs.players.find((p) => p.userId === targetId)?.username ?? null;
+    });
+    this.leaveWarningMessage = computed(() => buildLeaveWarningMessage(this.gameState()));
+    this.topDiscardView = computed(() => buildTopDiscardView(this.gameState()));
+    this.opponentViews = computed(() =>
+      buildOpponentViews(this.gameState(), this.hitTargetUserId(), this.hitBadgeText()),
+    );
+    this.handCardViews = computed(() =>
+      buildHandCardViews(this.gameState(), this.newlyArrivedIds()),
+    );
+
+    effect(() => this.syncGameStateEffects());
     effect(() => {
-      const reason = this.socketService.closedReason();
-      if (reason) {
-        this.authService.clearActiveRoom();
+      if (this.socketService.closedReason()) {
+        this.socketService.clearActiveRoomHint();
         void this.router.navigate(['/home']);
       }
     });
   }
 
   async ngOnInit(): Promise<void> {
-    this.authService.clearActiveRoom();
-    this.roomCode = (this.route.snapshot.paramMap.get('roomCode') || '').toUpperCase();
-    if (!this.roomCode) {
-      await this.router.navigate(['/home']);
-      return;
-    }
-
-    this.socketService.setActiveRoom(this.roomCode);
-    const ack = await this.socketService.joinRoom(this.roomCode);
-    if (!ack.ok) {
-      this.socketService.setActiveRoom(null);
-      this.joinError.set(ack.message || 'Unable to join game');
-      return;
-    }
-
-    if (ack.status === RoomStatus.WAITING) {
-      await this.router.navigate(['/lobby', this.roomCode]);
-    }
+    await this.initializeRoom();
   }
 
   ngOnDestroy(): void {
@@ -204,7 +206,8 @@ export class GameBoardComponent implements OnInit, OnDestroy {
     this.pendingWildCardId.set(null);
   }
 
-  catchUno(targetUserId: string): void {
+  catchUno(targetUserId: string | null): void {
+    if (!targetUserId) return;
     this.socketService.catchUno(this.roomCode, targetUserId);
   }
 
@@ -215,10 +218,13 @@ export class GameBoardComponent implements OnInit, OnDestroy {
     this.socketService.playCard(this.roomCode, cardId, color);
   }
 
+  clearSocketError(): void {
+    this.socketService.clearError();
+  }
+
   confirmLeaveRoom(): void {
     this.showLeaveConfirm.set(false);
     this.socketService.leaveRoom(this.roomCode);
-    this.authService.clearActiveRoom();
     void this.router.navigate(['/home']);
   }
 
@@ -227,53 +233,15 @@ export class GameBoardComponent implements OnInit, OnDestroy {
   }
 
   drawCard(): void {
-    if (!this.isMyTurn() || this.canPassTurn()) return;
+    if (!this.canDrawCard()) return;
     this.pendingWildCardId.set(null);
     this.socketService.drawCard(this.roomCode);
   }
 
-  formatCardValue(value: CardValue): string {
-    switch (value) {
-      case CardValue.SKIP:
-        return 'SKIP';
-      case CardValue.REVERSE:
-        return 'REV';
-      case CardValue.DRAW_TWO:
-        return '+2';
-      case CardValue.WILD:
-        return 'WILD';
-      case CardValue.WILD_DRAW_FOUR:
-        return '+4';
-      default:
-        return value;
-    }
-  }
-
   goHome(): void {
     this.socketService.setActiveRoom(null);
-    this.authService.clearActiveRoom();
+    this.socketService.clearActiveRoomHint();
     void this.router.navigate(['/home']);
-  }
-
-  isCardPlayable(card: ICard): boolean {
-    const gs = this.gameState();
-    if (!gs || !this.isMyTurn() || !gs.topDiscard) return false;
-    // Restrict play strictly to the newly drawn card while a draw-and-play choice is active
-    if (gs.drawnPlayableCardId) {
-      return card.id === gs.drawnPlayableCardId;
-    }
-    return isCardPlayable(card, gs.topDiscard, gs.activeColor);
-  }
-
-  isNewCard(cardId: string): boolean {
-    return this.newlyArrivedIds().has(cardId);
-  }
-
-  isOpponentVulnerable(userId: string): boolean {
-    const gs = this.gameState();
-    return Boolean(
-      gs && gs.status === RoomStatus.ACTIVE && gs.unoVulnerableUserIds.includes(userId),
-    );
   }
 
   leaveRoom(): void {
@@ -290,7 +258,7 @@ export class GameBoardComponent implements OnInit, OnDestroy {
   }
 
   onCardClick(card: ICard): void {
-    if (!this.isMyTurn() || !this.isCardPlayable(card)) return;
+    if (!isHandCardPlayable(this.gameState(), card)) return;
 
     if (card.color === CardColor.WILD) {
       this.pendingWildCardId.set(card.id);
@@ -326,64 +294,76 @@ export class GameBoardComponent implements OnInit, OnDestroy {
     if (addedIds.length > 0) {
       this.newlyArrivedIds.set(new Set(addedIds));
       this.newCardsTimerSub?.unsubscribe();
-      this.newCardsTimerSub = timer(3500).subscribe(() => {
+      this.newCardsTimerSub = timer(NEW_CARD_HIGHLIGHT_DURATION_MS).subscribe(() => {
         this.newlyArrivedIds.set(new Set());
       });
     }
   }
 
-  private triggerActionFeedback(action: IGameActionInfo, myUserId: string): void {
-    const actorLabel = action.actorUserId === myUserId ? 'You' : action.actorUsername;
-    const targetLabel =
-      action.targetUserId === myUserId ? 'You' : action.targetUsername || 'Player';
-    let banner: ActionBanner | null = null;
-    let badge: string | null = null;
-
-    if (action.type === GameActionType.PASS) {
-      banner = { seq: action.seq, text: `${actorLabel} passed`, tone: 'draw' };
-    } else if (action.type === GameActionType.CATCH_UNO) {
-      banner = {
-        seq: action.seq,
-        text: `${actorLabel} caught ${targetLabel} without UNO! (+2)`,
-        tone: 'penalty',
-      };
-      badge = '+2';
-    } else if (action.type === GameActionType.DRAW && action.drawCount) {
-      banner = { seq: action.seq, text: `${actorLabel} drew a card`, tone: 'draw' };
-    } else if (action.cardValue === CardValue.WILD_DRAW_FOUR) {
-      banner = {
-        seq: action.seq,
-        text: `+4 CARDS → ${targetLabel}! (Color: ${action.chosenColor})`,
-        tone: 'penalty',
-      };
-      badge = '+4';
-    } else if (action.cardValue === CardValue.DRAW_TWO) {
-      banner = { seq: action.seq, text: `+2 CARDS → ${targetLabel}!`, tone: 'penalty' };
-      badge = '+2';
-    } else if (action.cardValue === CardValue.SKIP) {
-      banner = { seq: action.seq, text: `${targetLabel} skipped!`, tone: 'skip' };
-      badge = 'SKIP';
-    } else if (action.cardValue === CardValue.REVERSE) {
-      banner = {
-        seq: action.seq,
-        text: action.targetUserId ? `Reversed! ${targetLabel} skipped` : 'Direction Reversed!',
-        tone: 'reverse',
-      };
-    } else if (action.cardValue === CardValue.WILD) {
-      banner = {
-        seq: action.seq,
-        text: `Color changed to ${action.chosenColor}`,
-        tone: 'wild',
-      };
+  private async initializeRoom(): Promise<void> {
+    this.socketService.clearActiveRoomHint();
+    this.roomCode = (this.route.snapshot.paramMap.get('roomCode') || '').toUpperCase();
+    if (!this.roomCode) {
+      await this.router.navigate(['/home']);
+      return;
     }
 
-    this.actionBanner.set(banner);
-    this.hitTargetUserId.set(badge ? action.targetUserId : null);
-    this.hitBadgeText.set(badge);
+    this.socketService.setActiveRoom(this.roomCode);
+    const ack = await this.socketService.joinRoom(this.roomCode);
+    if (!ack.ok) {
+      this.socketService.setActiveRoom(null);
+      this.joinError.set(ack.message || 'Unable to join game');
+      return;
+    }
+
+    if (ack.status === RoomStatus.WAITING) {
+      await this.router.navigateByUrl(getRoomRouteByStatus(this.roomCode, ack.status));
+    }
+  }
+
+  private resetForNewMatch(): void {
+    this.lastActionSeq = 0;
+    this.hasSeenInitialHand = false;
+    this.newlyArrivedIds.set(new Set());
+    this.actionBanner.set(null);
+    this.hitTargetUserId.set(null);
+    this.hitBadgeText.set(null);
+    this.triggerDealAnimation();
+  }
+
+  private syncGameStateEffects(): void {
+    const gs = this.gameState();
+    if (!gs) return;
+
+    if (gs.status === RoomStatus.FINISHED) {
+      this.pendingWildCardId.set(null);
+      this.showLeaveConfirm.set(false);
+    }
+
+    // Trigger deal-in animation on fresh game/rematch start before first action
+    if (!gs.lastAction && !this.hasSeenInitialHand && gs.status === RoomStatus.ACTIVE) {
+      this.triggerDealAnimation();
+    } else if (!gs.lastAction && this.lastActionSeq !== 0) {
+      this.resetForNewMatch();
+    }
+
+    this.detectNewCards(gs.myHand, gs.lastAction);
+
+    if (gs.lastAction && gs.lastAction.seq !== this.lastActionSeq) {
+      this.lastActionSeq = gs.lastAction.seq;
+      this.triggerActionFeedback(gs.lastAction, gs.myUserId);
+    }
+  }
+
+  private triggerActionFeedback(action: IGameActionInfo, myUserId: string): void {
+    const feedback = buildActionFeedback(action, myUserId);
+    this.actionBanner.set(feedback.banner);
+    this.hitTargetUserId.set(feedback.hitTargetUserId);
+    this.hitBadgeText.set(feedback.badgeText);
 
     this.bannerTimerSub?.unsubscribe();
-    if (banner || badge) {
-      this.bannerTimerSub = timer(2800).subscribe(() => {
+    if (feedback.banner || feedback.badgeText) {
+      this.bannerTimerSub = timer(ACTION_BANNER_DURATION_MS).subscribe(() => {
         this.actionBanner.set(null);
         this.hitTargetUserId.set(null);
         this.hitBadgeText.set(null);
@@ -391,12 +371,10 @@ export class GameBoardComponent implements OnInit, OnDestroy {
     }
   }
 
-  // Wait for CSS staggered card-deal animation duration before unlocking normal hand state
-  private triggerDealAnimation(cardCount: number): void {
+  private triggerDealAnimation(): void {
     this.dealingCards.set(true);
     this.dealTimerSub?.unsubscribe();
-    const duration = Math.max(800, cardCount * 110 + 450);
-    this.dealTimerSub = timer(duration).subscribe(() => {
+    this.dealTimerSub = timer(DEAL_ANIMATION_DURATION_MS).subscribe(() => {
       this.dealingCards.set(false);
     });
   }
