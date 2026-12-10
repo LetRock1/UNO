@@ -11,8 +11,9 @@ import {
   WsException,
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
-import { extractAuthToken } from '../common/utils/token.util';
+import { SOCKET_EVENTS } from '../../../shared/constants/socket.constants';
 import type { ICreateRoomAck, IJoinRoomAck } from '../../../shared/interfaces/room.interface';
+import { extractAuthToken } from '../common/utils/token.util';
 import { CatchUnoDto, PlayCardDto, PlayerReadyDto, RoomCodeDto } from './dto/room-ws.dto';
 import type { ISocketDispatchPlan, ISocketUser } from './interfaces/room.interface';
 import { RoomMatchService } from './room-match.service';
@@ -76,7 +77,7 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
     }
   }
 
-  @SubscribeMessage('room:create')
+  @SubscribeMessage(SOCKET_EVENTS.ROOM_CREATE)
   handleCreateRoom(@ConnectedSocket() client: Socket): ICreateRoomAck {
     const user = client.data.user as ISocketUser;
     const ack = this.roomService.createRoom(user, client.id);
@@ -86,7 +87,7 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
     return ack;
   }
 
-  @SubscribeMessage('room:join')
+  @SubscribeMessage(SOCKET_EVENTS.ROOM_JOIN)
   handleJoinRoom(
     @ConnectedSocket() client: Socket,
     @MessageBody() payload: RoomCodeDto,
@@ -100,7 +101,7 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
     return ack;
   }
 
-  @SubscribeMessage('room:leave')
+  @SubscribeMessage(SOCKET_EVENTS.ROOM_LEAVE)
   async handleLeaveRoom(
     @ConnectedSocket() client: Socket,
     @MessageBody() payload: RoomCodeDto,
@@ -113,7 +114,7 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
     }
   }
 
-  @SubscribeMessage('player:ready')
+  @SubscribeMessage(SOCKET_EVENTS.PLAYER_READY)
   handlePlayerReady(
     @ConnectedSocket() client: Socket,
     @MessageBody() payload: PlayerReadyDto,
@@ -125,7 +126,7 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
     }
   }
 
-  @SubscribeMessage('game:start')
+  @SubscribeMessage(SOCKET_EVENTS.GAME_START)
   handleStartGame(@ConnectedSocket() client: Socket, @MessageBody() payload: RoomCodeDto): void {
     const user = client.data.user as ISocketUser;
     try {
@@ -136,7 +137,7 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
     }
   }
 
-  @SubscribeMessage('game:play-card')
+  @SubscribeMessage(SOCKET_EVENTS.GAME_PLAY_CARD)
   async handlePlayCard(
     @ConnectedSocket() client: Socket,
     @MessageBody() payload: PlayCardDto,
@@ -155,7 +156,7 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
     }
   }
 
-  @SubscribeMessage('game:draw-card')
+  @SubscribeMessage(SOCKET_EVENTS.GAME_DRAW_CARD)
   handleDrawCard(@ConnectedSocket() client: Socket, @MessageBody() payload: RoomCodeDto): void {
     const user = client.data.user as ISocketUser;
     try {
@@ -166,7 +167,7 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
     }
   }
 
-  @SubscribeMessage('game:pass-turn')
+  @SubscribeMessage(SOCKET_EVENTS.GAME_PASS_TURN)
   handlePassTurn(@ConnectedSocket() client: Socket, @MessageBody() payload: RoomCodeDto): void {
     const user = client.data.user as ISocketUser;
     try {
@@ -177,7 +178,7 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
     }
   }
 
-  @SubscribeMessage('game:declare-uno')
+  @SubscribeMessage(SOCKET_EVENTS.GAME_DECLARE_UNO)
   handleDeclareUno(@ConnectedSocket() client: Socket, @MessageBody() payload: RoomCodeDto): void {
     const user = client.data.user as ISocketUser;
     try {
@@ -188,7 +189,7 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
     }
   }
 
-  @SubscribeMessage('game:catch-uno')
+  @SubscribeMessage(SOCKET_EVENTS.GAME_CATCH_UNO)
   handleCatchUno(@ConnectedSocket() client: Socket, @MessageBody() payload: CatchUnoDto): void {
     const user = client.data.user as ISocketUser;
     try {
@@ -199,7 +200,7 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
     }
   }
 
-  @SubscribeMessage('game:rematch')
+  @SubscribeMessage(SOCKET_EVENTS.GAME_REMATCH)
   handleRematch(@ConnectedSocket() client: Socket, @MessageBody() payload: RoomCodeDto): void {
     const user = client.data.user as ISocketUser;
     try {
@@ -214,20 +215,20 @@ export class RoomsGateway implements OnGatewayInit, OnGatewayDisconnect {
 
   private dispatchPlan(plan: ISocketDispatchPlan): void {
     if (plan.closedRoom) {
-      this.server.to(plan.closedRoom.roomCode).emit('room:closed', plan.closedRoom);
+      this.server.to(plan.closedRoom.roomCode).emit(SOCKET_EVENTS.ROOM_CLOSED, plan.closedRoom);
     }
 
     if (plan.lobbyRoom) {
       const state = this.roomService.buildLobbyState(plan.lobbyRoom);
       if (state) {
-        this.server.to(plan.lobbyRoom).emit('lobby:state', state);
+        this.server.to(plan.lobbyRoom).emit(SOCKET_EVENTS.LOBBY_STATE, state);
       }
     }
 
     if (plan.gameRoom) {
       const recipients = this.roomService.buildGameStateRecipients(plan.gameRoom);
       for (const recipient of recipients) {
-        this.server.to(recipient.socketId).emit('game:state', recipient.state);
+        this.server.to(recipient.socketId).emit(SOCKET_EVENTS.GAME_STATE, recipient.state);
       }
     }
   }

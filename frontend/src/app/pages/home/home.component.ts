@@ -1,20 +1,11 @@
-import { Component, inject, signal } from '@angular/core';
-import {
-  FormBuilder,
-  FormControl,
-  FormGroup,
-  ReactiveFormsModule,
-  Validators,
-} from '@angular/forms';
+import { Component, Signal, computed, inject, signal } from '@angular/core';
+import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { ROOM_CODE_LENGTH } from '@shared/constants/room.constants';
-import { RoomStatus } from '@shared/enums/room-status.enum';
+import type { IJoinRoomFormControls } from '@app/interfaces/home.interface';
 import { AuthService } from '@app/services/auth.service';
 import { SocketService } from '@app/services/socket.service';
-
-interface JoinRoomFormControls {
-  roomCode: FormControl<string>;
-}
+import { getRoomRouteByStatus } from '@app/utils/room-route.util';
+import { ROOM_CODE_LENGTH } from '@shared/constants/room.constants';
 
 @Component({
   selector: 'app-home',
@@ -23,13 +14,18 @@ interface JoinRoomFormControls {
   styleUrl: './home.component.css',
 })
 export class HomeComponent {
-  readonly authService = inject(AuthService);
+  readonly createButtonLabel: Signal<string>;
   readonly creating = signal(false);
+  readonly currentUsername: Signal<string>;
   readonly errorMessage = signal<string | null>(null);
-  readonly joinForm: FormGroup<JoinRoomFormControls>;
+  readonly joinButtonLabel: Signal<string>;
+  joinForm: FormGroup<IJoinRoomFormControls>;
   readonly joining = signal(false);
+  readonly roomCodeDescription: Signal<string>;
   readonly roomCodeLength = ROOM_CODE_LENGTH;
+  readonly roomCodePlaceholder: Signal<string>;
 
+  private readonly authService = inject(AuthService);
   private readonly fb = inject(FormBuilder);
   private readonly router = inject(Router);
   private readonly socketService = inject(SocketService);
@@ -45,6 +41,14 @@ export class HomeComponent {
         ],
       ],
     });
+    this.currentUsername = computed(() => this.authService.currentUser()?.username ?? '');
+    this.createButtonLabel = computed(() => (this.creating() ? 'Creating...' : 'Create Room'));
+    this.joinButtonLabel = computed(() => (this.joining() ? 'Joining...' : 'Join Room'));
+    this.roomCodeDescription = computed(
+      () =>
+        `Start a new UNO lobby and share the ${this.roomCodeLength}-character room code with friends.`,
+    );
+    this.roomCodePlaceholder = computed(() => `Enter ${this.roomCodeLength}-char room code`);
   }
 
   async createRoom(): Promise<void> {
@@ -64,6 +68,10 @@ export class HomeComponent {
     }
   }
 
+  dismissError(): void {
+    this.errorMessage.set(null);
+  }
+
   async joinRoom(): Promise<void> {
     if (this.joinForm.invalid || this.joining()) return;
     this.joining.set(true);
@@ -76,12 +84,7 @@ export class HomeComponent {
         this.errorMessage.set(ack.message || 'Could not join room');
         return;
       }
-
-      if (ack.status === RoomStatus.ACTIVE || ack.status === RoomStatus.FINISHED) {
-        await this.router.navigate(['/game', code]);
-      } else {
-        await this.router.navigate(['/lobby', code]);
-      }
+      await this.router.navigateByUrl(getRoomRouteByStatus(code, ack.status));
     } finally {
       this.joining.set(false);
     }

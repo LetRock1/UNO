@@ -2,7 +2,7 @@
   <strong>UNO · Room {{ roomCode }}</strong>
   <nav class="nav-links">
     <span
-      >Signed in as <strong>{{ authService.currentUser()?.username }}</strong></span
+      >Signed in as <strong>{{ currentUsername() }}</strong></span
     >
     <button type="button" (click)="logout()">Logout</button>
     <button type="button" class="btn-danger" (click)="leaveRoom()">Leave Room</button>
@@ -17,48 +17,43 @@
     </div>
   }
 
-  @if (socketService.lastError()) {
+  @if (lastError()) {
     <div class="error-banner">
-      <span>{{ socketService.lastError() }}</span>
-      <button type="button" (click)="socketService.clearError()">Dismiss</button>
+      <span>{{ lastError() }}</span>
+      <button type="button" (click)="clearSocketError()">Dismiss</button>
     </div>
   }
 
   @if (gameState(); as gs) {
     <div class="felt-table">
       <section class="opponents-row">
-        @for (opp of opponents(); track opp.userId) {
+        @for (opp of opponentViews(); track opp.userId) {
           <div
             class="opponent-badge"
-            [class.active-turn]="
-              gs.status === RoomStatus.ACTIVE && gs.currentTurnUserId === opp.userId
-            "
-            [class.offline]="!opp.connected"
-            [class.hit-shake]="hitTargetUserId() === opp.userId"
+            [class.active-turn]="opp.isActiveTurn"
+            [class.offline]="opp.isOffline"
+            [class.hit-shake]="opp.hasHit"
           >
-            @if (hitTargetUserId() === opp.userId && hitBadgeText(); as badge) {
+            @if (opp.hitBadgeText; as badge) {
               <span class="hit-pill">{{ badge }}</span>
             }
 
             <div class="opp-header">
-              <span class="opp-avatar">{{ (opp.username.charAt(0) || 'P').toUpperCase() }}</span>
+              <span class="opp-avatar">{{ opp.avatarInitial }}</span>
               <span class="opp-name">{{ opp.username }}</span>
             </div>
 
             <div class="opp-meta">
-              <span
-                class="opp-cards"
-                [class.last-card]="gs.status === RoomStatus.ACTIVE && opp.cardCount === 1"
-              >
-                {{ opp.cardCount }} {{ opp.cardCount === 1 ? 'card' : 'cards' }}
+              <span class="opp-cards" [class.last-card]="opp.isLastCard">
+                {{ opp.cardCountLabel }}
               </span>
-              @if (!opp.connected) {
+              @if (opp.isOffline) {
                 <span class="tag tag-offline">Offline</span>
               }
             </div>
 
             <div class="opp-footer">
-              @if (isOpponentVulnerable(opp.userId)) {
+              @if (opp.showCatchButton) {
                 <button
                   type="button"
                   class="btn-danger catch-inline-btn"
@@ -66,7 +61,7 @@
                 >
                   Catch UNO!
                 </button>
-              } @else if (gs.status === RoomStatus.ACTIVE && gs.currentTurnUserId === opp.userId) {
+              } @else if (opp.showTurnPill) {
                 <span class="turn-pill">Turn</span>
               }
             </div>
@@ -78,9 +73,7 @@
         <div class="callout-slot">
           @if (actionBanner(); as banner) {
             @for (bKey of [banner.seq]; track bKey) {
-              <div class="action-callout tone-{{ banner.tone }}">
-                {{ banner.text }}
-              </div>
+              <div [class]="bannerToneClass()">{{ banner.text }}</div>
             }
           }
         </div>
@@ -90,9 +83,9 @@
             <button
               type="button"
               class="draw-pile-btn"
-              [class.can-draw]="isMyTurn() && !canPassTurn()"
+              [class.can-draw]="canDrawCard()"
               [class.dealing-deck]="dealingCards()"
-              [disabled]="!isMyTurn() || canPassTurn()"
+              [disabled]="!canDrawCard()"
               (click)="drawCard()"
             >
               <span class="deck-emblem">UNO</span>
@@ -102,14 +95,10 @@
           </div>
 
           <div class="pile-box">
-            @if (gs.topDiscard; as top) {
-              @for (dKey of [discardAnimKey()]; track dKey) {
-                <div
-                  class="uno-card card-{{ top.color }} discard-ring-{{
-                    gs.activeColor
-                  }} discard-pop"
-                >
-                  <span class="card-value">{{ formatCardValue(top.value) }}</span>
+            @if (topDiscardView(); as top) {
+              @for (dKey of [top.animKey]; track dKey) {
+                <div [class]="top.colorClass">
+                  <span class="card-value">{{ top.displayValue }}</span>
                 </div>
               }
             }
@@ -118,31 +107,29 @@
           <div class="table-info">
             <div class="info-row">
               <span>Active Color</span>
-              <span class="color-badge badge-{{ gs.activeColor }}">{{ gs.activeColor }}</span>
+              <span [class]="activeColorBadgeClass()">{{ gs.activeColor }}</span>
             </div>
             <div class="info-row">
               <span>Direction</span>
-              <strong>{{ gs.direction === 1 ? '↻ Clockwise' : '↺ Counter-Clockwise' }}</strong>
+              <strong>{{ directionLabel() }}</strong>
             </div>
           </div>
         </div>
       </section>
 
-      @if (gs.status === RoomStatus.FINISHED && gs.result; as res) {
+      @if (isFinished() && gs.result; as res) {
         <section class="game-over-panel">
           <h2>Game Over</h2>
           <p class="winner-line">
             Winner: <strong>{{ res.winnerUsername }}</strong>
-            <span class="tag">{{
-              res.status === GameStatus.FORFEIT ? 'Forfeit' : 'Completed'
-            }}</span>
+            <span class="tag">{{ gameOverStatusLabel() }}</span>
           </p>
           <p class="duration-line">Duration: {{ res.durationSeconds }}s</p>
           <div class="game-over-actions">
             <button
               type="button"
               class="btn-primary"
-              [disabled]="hasVotedRematch() || gs.players.length < minPlayers"
+              [disabled]="!canVoteRematch()"
               (click)="voteRematch()"
             >
               {{ rematchButtonLabel() }}
@@ -152,11 +139,7 @@
         </section>
       } @else {
         <section class="hand-dock">
-          <div
-            class="turn-bar"
-            [class.my-turn]="isMyTurn()"
-            [class.hit-shake]="hitTargetUserId() === gs.myUserId"
-          >
+          <div class="turn-bar" [class.my-turn]="isMyTurn()" [class.hit-shake]="hitTargetIsMe()">
             <span class="turn-status">{{ turnStatusLabel() }}</span>
             <div class="turn-meta">
               @if (canPassTurn()) {
@@ -171,30 +154,34 @@
               >
                 UNO!
               </button>
-              @if (vulnerableOpponent(); as target) {
-                <button type="button" class="btn-danger" (click)="catchUno(target.userId)">
-                  Catch UNO ({{ target.username }})
+              @if (vulnerableOpponentName(); as targetName) {
+                <button
+                  type="button"
+                  class="btn-danger"
+                  (click)="catchUno(vulnerableOpponentUserId())"
+                >
+                  Catch UNO ({{ targetName }})
                 </button>
               }
             </div>
           </div>
 
           <div class="hand-row">
-            @for (card of gs.myHand; track card.id) {
+            @for (item of handCardViews(); track item.card.id) {
               <button
                 type="button"
-                class="uno-card card-{{ card.color }} hand-card"
-                [class.playable]="isCardPlayable(card)"
-                [class.new-card]="isNewCard(card.id)"
+                [class]="item.colorClass"
+                [class.playable]="item.isPlayable"
+                [class.new-card]="item.isNew"
                 [class.dealing]="dealingCards()"
-                [style.--deal-idx]="$index"
-                [disabled]="!isCardPlayable(card)"
-                (click)="onCardClick(card)"
+                [style.--deal-idx]="item.index"
+                [disabled]="!item.isPlayable"
+                (click)="onCardClick(item.card)"
               >
-                @if (isNewCard(card.id)) {
+                @if (item.isNew) {
                   <span class="new-badge">NEW</span>
                 }
-                <span class="card-value">{{ formatCardValue(card.value) }}</span>
+                <span class="card-value">{{ item.displayValue }}</span>
               </button>
             }
           </div>

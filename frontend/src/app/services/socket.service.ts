@@ -1,17 +1,23 @@
 import { Injectable, signal } from '@angular/core';
 import { io, Socket } from 'socket.io-client';
+import { CLIENT_SOCKET_EVENTS } from '@app/constants/api.constants';
+import { environment } from '@env/environment';
+import { SOCKET_EVENTS } from '@shared/constants/socket.constants';
 import type { CardColor } from '@shared/enums/card-color.enum';
 import type {
+  IActiveRoomSummary,
   ICreateRoomAck,
   IGameStateView,
   IJoinRoomAck,
   ILobbyState,
   IRoomClosedPayload,
+  ISocketAckBase,
+  ISocketErrorPayload,
 } from '@shared/interfaces/room.interface';
-import { environment } from '@env/environment';
 
 @Injectable({ providedIn: 'root' })
 export class SocketService {
+  readonly activeRoomHint = signal<IActiveRoomSummary | null>(null);
   readonly closedReason = signal<string | null>(null);
   readonly connected = signal(false);
   readonly gameState = signal<IGameStateView | null>(null);
@@ -20,6 +26,22 @@ export class SocketService {
 
   private activeRoomCode: string | null = null;
   private socket: Socket | null = null;
+
+  catchUno(roomCode: string, targetUserId: string): void {
+    this.lastError.set(null);
+    this.socket?.emit(SOCKET_EVENTS.GAME_CATCH_UNO, {
+      roomCode: roomCode.toUpperCase(),
+      targetUserId,
+    });
+  }
+
+  clearActiveRoomHint(): void {
+    this.activeRoomHint.set(null);
+  }
+
+  clearError(): void {
+    this.lastError.set(null);
+  }
 
   connect(): void {
     if (this.socket?.connected) {
@@ -33,33 +55,33 @@ export class SocketService {
       });
 
       // Automatically re-join the active room if the socket reconnects mid-session
-      this.socket.on('connect', () => {
+      this.socket.on(CLIENT_SOCKET_EVENTS.CONNECT, () => {
         this.connected.set(true);
         if (this.activeRoomCode) {
           void this.joinRoom(this.activeRoomCode);
         }
       });
 
-      this.socket.on('disconnect', () => {
+      this.socket.on(CLIENT_SOCKET_EVENTS.DISCONNECT, () => {
         this.connected.set(false);
       });
 
-      this.socket.on('lobby:state', (state: ILobbyState) => {
+      this.socket.on(SOCKET_EVENTS.LOBBY_STATE, (state: ILobbyState) => {
         this.lobbyState.set(state);
       });
 
-      this.socket.on('game:state', (state: IGameStateView) => {
+      this.socket.on(SOCKET_EVENTS.GAME_STATE, (state: IGameStateView) => {
         this.gameState.set(state);
       });
 
-      this.socket.on('room:closed', (payload: IRoomClosedPayload) => {
+      this.socket.on(SOCKET_EVENTS.ROOM_CLOSED, (payload: IRoomClosedPayload) => {
         this.closedReason.set(payload.reason || 'Room closed');
         this.activeRoomCode = null;
         this.lobbyState.set(null);
         this.gameState.set(null);
       });
 
-      this.socket.on('error', (err: { code?: string; message?: string }) => {
+      this.socket.on(CLIENT_SOCKET_EVENTS.ERROR, (err: ISocketErrorPayload) => {
         this.lastError.set(err?.message || 'Unexpected socket error');
       });
     }
@@ -67,8 +89,23 @@ export class SocketService {
     this.socket.connect();
   }
 
+  createRoom(): Promise<ICreateRoomAck> {
+    this.closedReason.set(null);
+    return this.emitWithAck<ICreateRoomAck>(
+      SOCKET_EVENTS.ROOM_CREATE,
+      {},
+      'No response from server',
+    );
+  }
+
+  declareUno(roomCode: string): void {
+    this.lastError.set(null);
+    this.socket?.emit(SOCKET_EVENTS.GAME_DECLARE_UNO, { roomCode: roomCode.toUpperCase() });
+  }
+
   disconnect(): void {
     this.activeRoomCode = null;
+    this.activeRoomHint.set(null);
     this.connected.set(false);
     this.lobbyState.set(null);
     this.gameState.set(null);
@@ -81,24 +118,16 @@ export class SocketService {
     }
   }
 
-  setActiveRoom(roomCode: string | null): void {
-    this.activeRoomCode = roomCode ? roomCode.toUpperCase() : null;
-  }
-
-  clearError(): void {
+  drawCard(roomCode: string): void {
     this.lastError.set(null);
-  }
-
-  createRoom(): Promise<ICreateRoomAck> {
-    this.closedReason.set(null);
-    return this.emitWithAck<ICreateRoomAck>('room:create', {}, 'No response from server');
+    this.socket?.emit(SOCKET_EVENTS.GAME_DRAW_CARD, { roomCode: roomCode.toUpperCase() });
   }
 
   joinRoom(roomCode: string): Promise<IJoinRoomAck> {
     const code = roomCode.trim().toUpperCase();
     this.closedReason.set(null);
     return this.emitWithAck<IJoinRoomAck>(
-      'room:join',
+      SOCKET_EVENTS.ROOM_JOIN,
       { roomCode: code },
       'No response from server',
     );
@@ -107,58 +136,49 @@ export class SocketService {
   leaveRoom(roomCode: string): void {
     const code = roomCode.trim().toUpperCase();
     this.activeRoomCode = null;
+    this.activeRoomHint.set(null);
     this.lobbyState.set(null);
     this.gameState.set(null);
-    this.socket?.emit('room:leave', { roomCode: code });
+    this.socket?.emit(SOCKET_EVENTS.ROOM_LEAVE, { roomCode: code });
   }
 
-  setReady(roomCode: string, ready: boolean): void {
-    this.socket?.emit('player:ready', { roomCode: roomCode.toUpperCase(), ready });
-  }
-
-  startGame(roomCode: string): void {
+  passTurn(roomCode: string): void {
     this.lastError.set(null);
-    this.socket?.emit('game:start', { roomCode: roomCode.toUpperCase() });
+    this.socket?.emit(SOCKET_EVENTS.GAME_PASS_TURN, { roomCode: roomCode.toUpperCase() });
   }
 
   playCard(roomCode: string, cardId: string, chosenColor?: CardColor): void {
     this.lastError.set(null);
-    this.socket?.emit('game:play-card', {
+    this.socket?.emit(SOCKET_EVENTS.GAME_PLAY_CARD, {
       roomCode: roomCode.toUpperCase(),
       cardId,
       chosenColor,
     });
   }
 
-  drawCard(roomCode: string): void {
-    this.lastError.set(null);
-    this.socket?.emit('game:draw-card', { roomCode: roomCode.toUpperCase() });
+  setActiveRoom(roomCode: string | null): void {
+    this.activeRoomCode = roomCode ? roomCode.toUpperCase() : null;
   }
 
-  passTurn(roomCode: string): void {
-    this.lastError.set(null);
-    this.socket?.emit('game:pass-turn', { roomCode: roomCode.toUpperCase() });
+  setActiveRoomHint(activeRoom: IActiveRoomSummary | null): void {
+    this.activeRoomHint.set(activeRoom);
   }
 
-  declareUno(roomCode: string): void {
-    this.lastError.set(null);
-    this.socket?.emit('game:declare-uno', { roomCode: roomCode.toUpperCase() });
+  setReady(roomCode: string, ready: boolean): void {
+    this.socket?.emit(SOCKET_EVENTS.PLAYER_READY, { roomCode: roomCode.toUpperCase(), ready });
   }
 
-  catchUno(roomCode: string, targetUserId: string): void {
+  startGame(roomCode: string): void {
     this.lastError.set(null);
-    this.socket?.emit('game:catch-uno', {
-      roomCode: roomCode.toUpperCase(),
-      targetUserId,
-    });
+    this.socket?.emit(SOCKET_EVENTS.GAME_START, { roomCode: roomCode.toUpperCase() });
   }
 
   voteRematch(roomCode: string): void {
     this.lastError.set(null);
-    this.socket?.emit('game:rematch', { roomCode: roomCode.toUpperCase() });
+    this.socket?.emit(SOCKET_EVENTS.GAME_REMATCH, { roomCode: roomCode.toUpperCase() });
   }
 
-  private emitWithAck<T extends { ok: boolean; message?: string }>(
+  private emitWithAck<T extends ISocketAckBase>(
     event: string,
     payload: unknown,
     emptyMessage: string,
@@ -175,8 +195,8 @@ export class SocketService {
       if (sock.connected) {
         send();
       } else {
-        sock.once('connect', send);
-        sock.once('connect_error', () => {
+        sock.once(CLIENT_SOCKET_EVENTS.CONNECT, send);
+        sock.once(CLIENT_SOCKET_EVENTS.CONNECT_ERROR, () => {
           resolve({ ok: false, message: 'Socket connection failed' } as T);
         });
       }

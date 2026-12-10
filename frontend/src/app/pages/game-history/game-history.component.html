@@ -13,9 +13,13 @@
       <h2 class="history-title">Match History</h2>
       <div class="page-size-control">
         <label for="page-size-select">Rows per page</label>
-        <select id="page-size-select" [value]="limit()" (change)="onPageSizeChange($event)">
+        <select
+          id="page-size-select"
+          [ngModel]="limit()"
+          (ngModelChange)="onPageSizeChange($event)"
+        >
           @for (size of pageSizeOptions; track size) {
-            <option [value]="size" [selected]="size === limit()">{{ size }}</option>
+            <option [ngValue]="size">{{ size }}</option>
           }
         </select>
       </div>
@@ -25,7 +29,7 @@
       <p>Loading history...</p>
     } @else if (error()) {
       <p class="error-text">{{ error() }}</p>
-    } @else if (history().length === 0) {
+    } @else if (historyRows().length === 0) {
       <p>No completed matches yet.</p>
     } @else {
       <div class="table-wrap">
@@ -43,24 +47,18 @@
             </tr>
           </thead>
           <tbody>
-            @for (item of history(); track item.gameId) {
+            @for (row of historyRows(); track row.gameId) {
               <tr>
-                <td>{{ item.roomCode }}</td>
+                <td>{{ row.roomCode }}</td>
                 <td>
-                  <span class="tag" [class.tag-ready]="item.myResult === GamePlayerResult.WON">
-                    {{ (item.myResult ?? item.status).toUpperCase() }}
-                  </span>
+                  <span [class]="row.resultTagClass">{{ row.resultLabel }}</span>
                 </td>
-                <td>{{ item.status }}</td>
-                <td>{{ item.winnerUsername || 'None' }}</td>
-                <td>{{ item.myCardsRemaining }}</td>
-                <td>{{ item.durationSeconds }}s</td>
-                <td>
-                  @for (player of item.players; track player.userId; let last = $last) {
-                    {{ player.username }} ({{ player.cardsRemaining }}){{ last ? '' : ', ' }}
-                  }
-                </td>
-                <td>{{ item.finishedAt | date: 'short' }}</td>
+                <td>{{ row.status }}</td>
+                <td>{{ row.winnerLabel }}</td>
+                <td>{{ row.myCardsRemaining }}</td>
+                <td>{{ row.durationLabel }}</td>
+                <td>{{ row.playersSummary }}</td>
+                <td>{{ row.finishedAt | date: 'short' }}</td>
               </tr>
             }
           </tbody>
@@ -68,14 +66,12 @@
       </div>
 
       <nav class="pagination-bar">
-        <span class="pagination-summary">
-          Page {{ page() }} of {{ totalPages() }} ({{ total() }} total)
-        </span>
+        <span class="pagination-summary">{{ paginationSummary() }}</span>
         <div class="pagination-buttons">
-          <button type="button" [disabled]="page() <= 1" (click)="goToPage(page() - 1)">
+          <button type="button" [disabled]="!canGoPrev()" (click)="goToPage(page() - 1)">
             Previous
           </button>
-          <button type="button" [disabled]="page() >= totalPages()" (click)="goToPage(page() + 1)">
+          <button type="button" [disabled]="!canGoNext()" (click)="goToPage(page() + 1)">
             Next
           </button>
         </div>

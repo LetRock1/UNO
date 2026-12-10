@@ -4,7 +4,7 @@ import {
   DEFAULT_HISTORY_LIMIT,
   DEFAULT_HISTORY_PAGE,
   MAX_HISTORY_LIMIT,
-} from '../constants/users.constants';
+} from '../../../../shared/constants/users.constants';
 import type { IHistoryQuery } from '../interfaces/users.interface';
 
 export class HistoryQueryDto implements IHistoryQuery {

@@ -1,6 +1,6 @@
 import 'dotenv/config';
-import * as fs from 'node:fs';
-import * as path from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { QueryTypes } from 'sequelize';
 import { Sequelize } from 'sequelize-typescript';
 import type { IMigrationRow } from './interfaces/db.interface';
@@ -36,12 +36,11 @@ async function runMigrations(): Promise<void> {
     );
     const applied = new Set(appliedRows.map((row) => row.name));
 
-    const localMigrationsDir = path.resolve(__dirname, 'migrations');
-    const migrationsDir = fs.existsSync(localMigrationsDir)
+    const localMigrationsDir = resolve(__dirname, 'migrations');
+    const migrationsDir = existsSync(localMigrationsDir)
       ? localMigrationsDir
-      : path.resolve(process.cwd(), 'src/db/migrations');
-    const sqlFiles = fs
-      .readdirSync(migrationsDir)
+      : resolve(process.cwd(), 'src/db/migrations');
+    const sqlFiles = readdirSync(migrationsDir)
       .filter((file) => file.endsWith('.sql'))
       .sort();
 
@@ -57,7 +56,7 @@ async function runMigrations(): Promise<void> {
         continue;
       }
 
-      const sql = fs.readFileSync(path.join(migrationsDir, file), 'utf8');
+      const sql = readFileSync(join(migrationsDir, file), 'utf8');
       await sequelize.transaction(async (transaction) => {
         await sequelize.query(sql, { transaction });
         await sequelize.query('INSERT INTO "schema_migrations" ("name") VALUES ($1);', {

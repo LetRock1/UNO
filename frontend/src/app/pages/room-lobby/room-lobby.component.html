@@ -2,7 +2,7 @@
   <strong>UNO Lobby</strong>
   <nav class="nav-links">
     <span
-      >Signed in as <strong>{{ authService.currentUser()?.username }}</strong></span
+      >Signed in as <strong>{{ currentUsername() }}</strong></span
     >
     <button type="button" class="btn-danger" (click)="leaveRoom()">Leave Room</button>
   </nav>
@@ -16,10 +16,10 @@
     </div>
   }
 
-  @if (socketService.lastError()) {
+  @if (lastError()) {
     <div class="error-banner">
-      <span>{{ socketService.lastError() }}</span>
-      <button type="button" (click)="socketService.clearError()">Dismiss</button>
+      <span>{{ lastError() }}</span>
+      <button type="button" (click)="clearError()">Dismiss</button>
     </div>
   }
 
@@ -28,19 +28,14 @@
       <div class="lobby-header">
         <div>
           <h2 class="lobby-title">Room Code: {{ state.roomCode }}</h2>
-          <p class="lobby-subtitle">
-            Share this code with up to {{ maxPlayers }} players. Need at least {{ minPlayers }}
-            players to start.
-          </p>
+          <p class="lobby-subtitle">{{ lobbySubtitle }}</p>
         </div>
-        <button type="button" (click)="copyCode(state.roomCode)">
-          {{ copied() ? 'Copied' : 'Copy Code' }}
-        </button>
+        <button type="button" (click)="copyCode(state.roomCode)">{{ copyLabel() }}</button>
       </div>
     </section>
 
     <section class="card-box">
-      <h3 class="players-heading">Players ({{ state.players.length }}/{{ maxPlayers }})</h3>
+      <h3 class="players-heading">{{ playersHeading() }}</h3>
       <table class="data-table">
         <thead>
           <tr>
@@ -50,29 +45,14 @@
           </tr>
         </thead>
         <tbody>
-          @for (player of state.players; track player.userId) {
+          @for (player of lobbyPlayers(); track player.userId) {
             <tr>
+              <td>{{ player.displayName }}</td>
               <td>
-                {{ player.username }}
-                @if (player.userId === myUserId()) {
-                  <span>(You)</span>
-                }
+                <span [class]="player.roleTagClass">{{ player.roleLabel }}</span>
               </td>
               <td>
-                @if (player.isHost) {
-                  <span class="tag tag-host">Host</span>
-                } @else {
-                  <span>Player</span>
-                }
-              </td>
-              <td>
-                @if (!player.connected) {
-                  <span class="tag tag-offline">Offline</span>
-                } @else if (player.isHost || player.ready) {
-                  <span class="tag tag-ready">Ready</span>
-                } @else {
-                  <span class="tag">Not Ready</span>
-                }
+                <span [class]="player.statusTagClass">{{ player.statusLabel }}</span>
               </td>
             </tr>
           }
@@ -86,7 +66,7 @@
           </button>
         } @else {
           <button type="button" class="btn-success" (click)="toggleReady()">
-            {{ myReady() ? 'Set Not Ready' : 'Ready' }}
+            {{ readyButtonLabel() }}
           </button>
         }
       </div>

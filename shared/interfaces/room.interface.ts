@@ -10,16 +10,22 @@ export interface IActiveRoomSummary {
   status: RoomStatus.WAITING | RoomStatus.ACTIVE;
 }
 
-export interface ICreateRoomAck {
+export interface ISocketAckBase {
   ok: boolean;
-  roomCode?: string;
   message?: string;
 }
 
-export interface IJoinRoomAck {
-  ok: boolean;
-  status?: RoomStatus;
+export interface ISocketErrorPayload {
+  code?: string;
   message?: string;
+}
+
+export interface ICreateRoomAck extends ISocketAckBase {
+  roomCode?: string;
+}
+
+export interface IJoinRoomAck extends ISocketAckBase {
+  status?: RoomStatus;
 }
 
 export interface IRoomClosedPayload {

@@ -14,7 +14,7 @@
     }
     <div class="form-actions">
       <button type="submit" class="btn-primary" [disabled]="loading() || form.invalid">
-        {{ loading() ? 'Creating account...' : 'Register' }}
+        {{ submitLabel() }}
       </button>
     </div>
   </form>
